@@ -1034,64 +1034,50 @@ dialog.tenkey::backdrop { background: light-dark(rgba(0, 0, 0, .4), rgba(0, 0, 0
 }
 
 /* ============ 13. 下部ナビバー（画面の下にぴったり付く、一般的なタブバー） ============ */
-/* 下部ナビは画面端から離して浮かせた角丸の帯。--photo-tab-offset は帯が覆う高さ（帯の下の隙間と上の息継ぎを含む） */
 .photos-app.has-tabbar {
-  --photo-tab-height: 60px;
-  --photo-tab-gap: max(10px, calc(env(safe-area-inset-bottom) - 10px));
-  --photo-tab-offset: calc(var(--photo-tab-height) + var(--photo-tab-gap) + 8px);
+  --photo-tab-height: 56px;
+  --photo-tab-offset: calc(var(--photo-tab-height) + env(safe-area-inset-bottom));
   padding-bottom: var(--photo-tab-offset);
 }
 .photos-app .bottom-tabbar {
-  position: fixed; z-index: 40;
-  inset: auto max(10px, env(safe-area-inset-right)) var(--photo-tab-gap) max(10px, env(safe-area-inset-left));
-  max-width: 520px; margin-inline: auto;
-  display: flex; align-items: stretch; gap: 2px;
-  height: var(--photo-tab-height);
-  padding: 6px;
-  border-radius: 24px;
+  position: fixed; z-index: 40; inset: auto 0 0 0;
+  display: flex; align-items: stretch;
+  height: var(--photo-tab-offset);
+  padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
+  border-top: 1px solid var(--color-border);
   /* 下に流れる文字が透けて散らからないよう、不透明な地にする */
-  background: var(--color-background-card);
-  box-shadow: var(--photo-float);
+  background: var(--color-background-body);
 }
 .photos-app .bottom-tabbar.hidden { display: none; }
-/* 浮いた帯の下と周りから一覧の文字が透けて散らからないよう、下端を地の色へなじませる */
-.photos-app.has-tabbar:has(.bottom-tabbar:not(.hidden))::after {
-  content: ""; position: fixed; z-index: 39; inset: auto 0 0 0; pointer-events: none;
-  height: calc(var(--photo-tab-offset) - 4px);
-  background: linear-gradient(to bottom, transparent, var(--color-background-body) 45%);
-}
-.photos-app.keyboard-open::after { display: none; }
 .photos-app .bottom-tabbar .tab-btn {
   position: relative;
   flex: 1 1 0; min-width: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  border-radius: 18px;
   color: var(--color-text-secondary); text-decoration: none;
-  transition: background var(--duration-fast) ease, color var(--duration-fast) ease;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   user-select: none; -webkit-user-select: none;
 }
-.photos-app .bottom-tabbar .tab-btn svg { width: 22px; height: 22px; flex: none; stroke-width: 1.8; }
-.photos-app .bottom-tabbar .tab-btn.active { color: var(--color-text-accent); background: var(--color-accent-soft); }
+.photos-app .bottom-tabbar .tab-btn svg { width: 24px; height: 24px; flex: none; stroke-width: 1.8; }
+.photos-app .bottom-tabbar .tab-btn.active { color: var(--color-accent); }
 .photos-app .bottom-tabbar .tab-btn.active svg { stroke-width: 2.2; }
 .photos-app .bottom-tabbar .tab-btn:active { opacity: .6; }
-.photos-app .bottom-tabbar .tab-label { font-size: 10.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.photos-app .bottom-tabbar .tab-label { font-size: 10.5px; font-weight: 600; line-height: 1; white-space: nowrap; }
 @media (hover: hover) {
   .photos-app .bottom-tabbar .tab-btn:not(.active):hover { color: var(--color-text-primary); }
 }
 /* 未読メッセージの数（メッセージのタブにだけ付く） */
 .photos-app .bottom-tabbar .tab-badge {
-  position: absolute; top: 3px; left: calc(50% + 5px);
+  position: absolute; top: 4px; left: calc(50% + 6px);
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
   background: var(--color-accent); color: var(--color-on-accent);
   font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
-  box-shadow: 0 0 0 2px var(--color-background-card); pointer-events: none;
+  box-shadow: 0 0 0 2px var(--color-background-body); pointer-events: none;
 }
 /* 写真の追加中は、タブの代わりに「キャンセル・次へ」をバーに出す */
 .photos-app .bottom-tabbar[data-contextual] .tab-btn { visibility: hidden; }
 .photo-nav-actions {
   position: absolute;
-  inset: 6px;
+  inset: 3px max(12px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   z-index: 2;
   display: flex;
   gap: 7px;
