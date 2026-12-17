@@ -1,0 +1,22 @@
+# ===== サーバー側データ・秘密情報（絶対にコミットしない）=====
+# .data/.htaccess だけは、Web からの直接アクセスを遮断するために含める
+.data/*
+!.data/.htaccess
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ===== ローカル開発・配布物 =====
+*.zip
+.DS_Store
+Thumbs.db
+
+# ===== 一時ファイル =====
+*.tmp
+*.log
+
+# ===== エージェントの作業ログ・手元だけのメモ =====
+.sakana/
+.private/

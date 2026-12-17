@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pillow
+numpy
+paddleocr>=3.0
+paddlepaddle
+cryptography

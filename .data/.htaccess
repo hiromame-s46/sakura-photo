@@ -1,0 +1,9 @@
+# .data 内はすべて Web から直接アクセス禁止（.env / SQLite / 暗号化画像）
+Options -Indexes
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

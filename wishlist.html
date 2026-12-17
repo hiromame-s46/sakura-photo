@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>櫻フォト</title>
+<script>
+  const entry = new URL(location.href);
+  entry.pathname = entry.pathname.replace(/[^/]+\/?$/, '');
+  entry.searchParams.set('view', 'wishlist');
+  location.replace(entry);
+</script>
+</head>
+<body>
+<p>櫻フォトを開いています。</p>
+<a href="./?view=wishlist">櫻フォトを開く</a>
+</body>
+</html>

@@ -1,0 +1,199 @@
+/*
+ * 櫻フォト デザインシステム — トークン層（Apple HIG 導入版 / 2026-12-10）
+ * 読み込み順: vendor/astryx-reset.css → 本ファイル → app.css。
+ * タイポグラフィは iOS タイプスケール、色は iOS システムカラー階層に定義し直した。
+ * 色は light-dark() によりダークモードへ自動追従する。
+ * トークン名は従来（Astryx 由来）を維持し、値だけを iOS の作法へ置き換えている。
+ */
+@layer astryx-theme {
+:root {
+  color-scheme: light dark;
+
+  /* ===== タイポグラフィ（iOS タイプスケール） ===== */
+  --font-size-4xs: 0.6875rem;  /* 11px Caption 2 */
+  --font-size-3xs: 0.75rem;    /* 12px Caption 1 */
+  --font-size-2xs: 0.8125rem;  /* 13px Footnote */
+  --font-size-xs: 0.9375rem;   /* 15px Subhead */
+  --font-size-sm: 1rem;        /* 16px Callout */
+  --font-size-base: 1.0625rem; /* 17px Body */
+  --font-size-lg: 1.25rem;     /* 20px Title 3 */
+  --font-size-xl: 1.375rem;    /* 22px Title 2 */
+  --font-size-2xl: 1.75rem;    /* 28px Title 1 */
+  --font-size-3xl: 2.125rem;   /* 34px Large Title */
+  --font-size-4xl: 2.5rem;     /* 40px */
+  --font-size-5xl: 3rem;       /* 48px */
+
+  --text-heading-1-size: var(--font-size-2xl);
+  --text-heading-1-weight: 700;
+  --text-heading-1-leading: 1.22;
+  --text-heading-2-size: var(--font-size-xl);
+  --text-heading-2-weight: 700;
+  --text-heading-2-leading: 1.27;
+  --text-heading-3-size: var(--font-size-lg);
+  --text-heading-3-weight: 600;
+  --text-heading-3-leading: 1.25;
+  --text-heading-4-size: var(--font-size-base);
+  --text-heading-4-weight: 600;
+  --text-heading-4-leading: 1.3;
+  --text-heading-5-size: var(--font-size-2xs);
+  --text-heading-5-weight: 600;
+  --text-heading-5-leading: 1.38;
+  --text-heading-6-size: var(--font-size-3xs);
+  --text-heading-6-weight: 600;
+  --text-heading-6-leading: 1.33;
+  --text-body-size: var(--font-size-base);
+  --text-body-weight: 400;
+  --text-body-leading: 1.45;
+  --text-large-size: var(--font-size-lg);
+  --text-large-weight: 600;
+  --text-large-leading: 1.25;
+  --text-label-size: var(--font-size-base);
+  --text-label-weight: 500;
+  --text-label-leading: 1.35;
+  --text-code-size: var(--font-size-sm);
+  --text-code-weight: 400;
+  --text-code-leading: 1.4;
+  --text-supporting-size: var(--font-size-2xs);
+  --text-supporting-weight: 400;
+  --text-supporting-leading: 1.45;
+  --text-display-1-size: var(--font-size-5xl);
+  --text-display-1-weight: 700;
+  --text-display-1-leading: 1.1;
+  --text-display-2-size: var(--font-size-4xl);
+  --text-display-2-weight: 700;
+  --text-display-2-leading: 1.15;
+  --text-display-3-size: var(--font-size-3xl);
+  --text-display-3-weight: 700;
+  --text-display-3-leading: 1.2;
+
+  /* ===== モーション（iOS の標準イージングに寄せる） ===== */
+  --duration-fast-min: 95ms;
+  --duration-fast: 150ms;
+  --duration-fast-max: 200ms;
+  --duration-medium-min: 250ms;
+  --duration-medium: 350ms;
+  --duration-medium-max: 450ms;
+  --duration-slow-min: 500ms;
+  --duration-slow: 650ms;
+  --duration-slow-max: 800ms;
+  --duration-exit: var(--duration-fast);
+  --ease-standard: cubic-bezier(.22, 1, .36, 1);
+
+  /* ===== フォント（SF 系システムスタック） ===== */
+  --font-family-body: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Noto Sans JP", sans-serif;
+  --font-family-heading: var(--font-family-body);
+  --font-family-code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-family-display: var(--font-family-body);
+
+  /* ===== 色（iOS システムカラー階層） ===== */
+  --color-background-body: light-dark(#fbf6f8, #000000);        /* 桜の淡い血色を含む地色。白い面は輪郭線で切り出す */
+  --color-background-card: light-dark(#ffffff, #1c1c1e);        /* secondarySystemGroupedBackground */
+  --color-background-surface: light-dark(#ffffff, #2c2c2e);     /* tertiarySystemGroupedBackground */
+  --color-background-popover: light-dark(#ffffff, #2c2c2e);
+  --color-background-muted: light-dark(rgba(118, 118, 128, .12), rgba(118, 118, 128, .24)); /* secondarySystemFill */
+  --color-neutral: light-dark(rgba(118, 118, 128, .12), rgba(118, 118, 128, .24));
+  --color-overlay: light-dark(rgba(0, 0, 0, .4), rgba(0, 0, 0, .6));
+  --color-overlay-hover: light-dark(rgba(0, 0, 0, .05), rgba(255, 255, 255, .06));
+  --color-overlay-pressed: light-dark(rgba(0, 0, 0, .1), rgba(255, 255, 255, .12));
+
+  --color-text-primary: light-dark(#000000, #ffffff);           /* label */
+  --color-text: var(--color-text-primary);
+  --color-text-secondary: light-dark(rgba(60, 60, 67, .6), rgba(235, 235, 245, .6));   /* secondaryLabel */
+  --color-text-tertiary: light-dark(rgba(60, 60, 67, .3), rgba(235, 235, 245, .3));    /* tertiaryLabel */
+  --color-text-disabled: light-dark(rgba(60, 60, 67, .3), rgba(235, 235, 245, .3));
+  --color-on-dark: #ffffff;
+  --color-on-light: #000000;
+
+  /* ティント = 桜（ブランド色を iOS のティント位置に置く） */
+  --color-accent: light-dark(#d0336b, #f77ca9);          /* 白文字で 4.5:1 を確保した桜色 */
+  --color-accent-strong: light-dark(#b82a5e, #ff8fb8);
+  --color-accent-muted: light-dark(rgba(208, 51, 107, .16), rgba(247, 124, 169, .24));
+  --color-accent-soft: light-dark(rgba(208, 51, 107, .09), rgba(247, 124, 169, .16));
+  --color-text-accent: light-dark(#ad1f55, #ff9ec4);
+  --color-icon-accent: var(--color-accent);
+  --color-on-accent: #ffffff;
+
+  /* システム状態色 */
+  --color-success: light-dark(#34c759, #30d158);
+  --color-warning: light-dark(#ff9500, #ff9f0a);
+  --color-error: light-dark(#ff3b30, #ff453a);
+  --color-info: light-dark(#007aff, #0a84ff);
+  --color-text-success: light-dark(#248a3d, #30d158);
+  --color-text-warning: light-dark(#b25e09, #ff9f0a);
+  --color-text-error: light-dark(#d70015, #ff6961);
+  --color-text-info: light-dark(#0066cc, #409cff);
+  --color-success-muted: light-dark(rgba(52, 199, 89, .14), rgba(48, 209, 88, .18));
+  --color-warning-muted: light-dark(rgba(255, 149, 0, .14), rgba(255, 159, 10, .18));
+  --color-error-muted: light-dark(rgba(255, 59, 48, .12), rgba(255, 69, 58, .18));
+  --color-info-muted: light-dark(rgba(0, 122, 255, .12), rgba(10, 132, 255, .18));
+  --color-on-success: #ffffff;
+  --color-on-error: #ffffff;
+  --color-on-warning: #ffffff;
+  --color-on-info: #ffffff;
+  --color-on-success-muted: var(--color-text-success);
+  --color-on-warning-muted: var(--color-text-warning);
+  --color-on-error-muted: var(--color-text-error);
+  --color-on-info-muted: var(--color-text-info);
+  --color-icon-primary: var(--color-text-primary);
+  --color-icon-secondary: light-dark(#8e8e93, #8e8e93);
+  --color-icon-disabled: var(--color-text-disabled);
+  --color-icon-success: var(--color-success);
+  --color-icon-warning: var(--color-warning);
+  --color-icon-error: var(--color-error);
+  --color-icon-info: var(--color-info);
+
+  /* 罫線（separator / opaqueSeparator） */
+  --color-border: light-dark(rgba(60, 40, 50, .16), rgba(84, 84, 88, .6));
+  --color-border-emphasized: light-dark(#c6c6c8, #48484a);
+  --color-border-info: var(--color-info);
+  --color-border-success: var(--color-success);
+  --color-border-warning: var(--color-warning);
+  --color-border-error: var(--color-error);
+
+  --color-skeleton: light-dark(#e5e5ea, #2c2c2e);
+  --color-shadow: light-dark(rgba(0, 0, 0, .12), rgba(0, 0, 0, .5));
+
+  /* ===== 角丸（iOS: グループ 12 / コントロール 10 / シート 20 / アラート 14） ===== */
+  --radius-none: 0px;
+  --radius-inner: 0.5rem;      /* 8px */
+  --radius-element: 0.75rem;   /* 12px */
+  --radius-container: 1rem;    /* 16px */
+  --radius-page: 1.5rem;       /* 24px */
+  --radius-full: 9999px;
+
+  /* ===== 影（浮遊要素のみ） ===== */
+  --shadow-low: 0 1px 2px rgba(60, 20, 40, .06), 0 2px 8px rgba(60, 20, 40, .05);
+  --shadow-card: 0 0 0 1px light-dark(rgba(60, 30, 45, .05), rgba(255, 255, 255, .06)), 0 1px 3px light-dark(rgba(60, 20, 40, .05), rgba(0, 0, 0, .3));
+  --shadow-med: 0 2px 6px rgba(0, 0, 0, .1), 0 8px 24px rgba(0, 0, 0, .1);
+  --shadow-high: 0 4px 12px rgba(0, 0, 0, .14), 0 16px 40px rgba(0, 0, 0, .18);
+  --shadow-inset-hover: inset 0 0 0 2px rgba(0, 122, 255, .3);
+  --shadow-inset-selected: inset 0 0 0 2px var(--color-accent);
+  --shadow-inset-success: inset 0 0 0 2px rgba(52, 199, 89, .4);
+  --shadow-inset-warning: inset 0 0 0 2px rgba(255, 149, 0, .4);
+  --shadow-inset-error: inset 0 0 0 2px rgba(255, 59, 48, .4);
+}
+
+/* ===== 余白（4pt グリッド）・ウェイト・寸法 ===== */
+:root {
+  --spacing-0: 0rem;
+  --spacing-0-5: 0.125rem;
+  --spacing-1: 0.25rem;
+  --spacing-1-5: 0.375rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-5: 1.25rem;
+  --spacing-6: 1.5rem;
+  --spacing-7: 1.75rem;
+  --spacing-8: 2rem;
+  --spacing-9: 2.25rem;
+  --spacing-10: 2.5rem;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --size-element-sm: 28px;
+  --size-element-md: 32px;
+  --size-element-lg: 36px;
+}
+}
