@@ -224,3 +224,68 @@ async function fetchDrivePhoto(id, size) {
   }
   return response.blob();
 }
+
+/* 一覧サムネイルの共有キャッシュ。
+   一覧は画面を開くたびに作り直すため、画面ごとに URL を捨てると、戻るたびに
+   全サムネイルを取り直して少しずつ表示し直すことになる。画面をまたいで blob URL を
+   保持し、戻ったときは即座に表示する。同じ画像の同時取得は1回にまとめる。
+   古いものから解放して上限を保ち（512px の WebP で1件 30KB 前後）、
+   利用者が替わったら全て捨てる。 */
+const PHOTO_THUMB_LIMIT = 240;
+const photoThumbs = { owner: undefined, urls: new Map(), pending: new Map() };
+function photoThumbStore() {
+  const owner = state.user?.id;
+  if (photoThumbs.owner !== owner) {
+    clearPhotoThumbs();
+    photoThumbs.owner = owner;
+  }
+  return photoThumbs;
+}
+function clearPhotoThumbs() {
+  for (const url of photoThumbs.urls.values()) URL.revokeObjectURL(url);
+  photoThumbs.urls.clear();
+  photoThumbs.pending.clear();
+}
+function cachedPhotoThumb(id) {
+  const { urls } = photoThumbStore();
+  const url = urls.get(id);
+  if (!url) return null;
+  urls.delete(id); // 最近使った順に並べ直す
+  urls.set(id, url);
+  return url;
+}
+function loadPhotoThumb(id) {
+  const hit = cachedPhotoThumb(id);
+  if (hit) return Promise.resolve(hit);
+  const store = photoThumbStore();
+  const owner = store.owner;
+  let pending = store.pending.get(id);
+  if (!pending) {
+    // 電波が一瞬切れただけなら、少し待ってもう1回だけ取り直す（一覧の写真が欠けたままにならないように）
+    pending = fetchDrivePhoto(id, 'thumb').catch(err => {
+      if (!isTransientFetchError(err) || photoThumbs.owner !== owner) throw err;
+      return retryPause(2).then(() => fetchDrivePhoto(id, 'thumb'));
+    }).then(blob => {
+      if (photoThumbs.owner !== owner) throw new Error('account_changed');
+      const url = URL.createObjectURL(blob);
+      store.urls.set(id, url);
+      for (const [oldId, oldUrl] of store.urls) {
+        if (store.urls.size <= PHOTO_THUMB_LIMIT) break;
+        URL.revokeObjectURL(oldUrl);
+        store.urls.delete(oldId);
+      }
+      return url;
+    }).finally(() => {
+      if (store.pending.get(id) === pending) store.pending.delete(id);
+    });
+    store.pending.set(id, pending);
+  }
+  return pending;
+}
+/* 表示できなかった URL は捨て、次の描画で取り直せるようにする */
+function forgetPhotoThumb(id, url) {
+  const { urls } = photoThumbStore();
+  if (urls.get(id) !== url) return;
+  URL.revokeObjectURL(url);
+  urls.delete(id);
+}

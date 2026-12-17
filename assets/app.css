@@ -654,7 +654,7 @@ progress::-moz-progress-bar { background: var(--color-accent); border-radius: va
 .sk-line { height: 14px; border-radius: var(--radius-full); max-width: 60%; margin-bottom: 8px; }
 .sk-line.short { height: 10px; max-width: 35%; }
 .photocard.skeleton-card { cursor: default; }
-.sk-card-thumb { width: 100%; aspect-ratio: 1 / 1.28; }
+.sk-card-thumb { width: 100%; aspect-ratio: 89 / 127; }
 .warn-box {
   background: var(--color-warning-muted);
   border-radius: var(--photo-panel-radius); padding: var(--spacing-3) var(--spacing-4);
@@ -1272,26 +1272,51 @@ button.hg-pose:active { background: var(--color-accent-soft); }
   background: rgba(0, 0, 0, .68); color: #fff;
   font-size: var(--fs-caption); font-weight: 700; line-height: 1.35;
 }
-/* グリッド */
+/* グリッド: 写真は実物（89×127mm）と同じ比率で全体を見せ、2枚以上は右下に枚数を重ねる */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--spacing-3); }
 .photocard {
+  display: flex; flex-direction: column;
   background: var(--color-background-card); border-radius: var(--photo-panel-radius);
-  overflow: hidden; cursor: pointer; text-align: left; width: 100%; border: 0; padding: 0;
+  box-shadow: var(--photo-ring);
+  overflow: hidden; cursor: pointer; text-align: left; width: 100%; min-width: 0; border: 0; padding: 0;
   transition: transform var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
 }
 .photocard .thumb {
-  aspect-ratio: 1 / 1.28; display: flex; align-items: center; justify-content: center; overflow: hidden;
-  background: var(--fill);
+  position: relative; display: block; aspect-ratio: 89 / 127; overflow: hidden;
+  background: color-mix(in srgb, var(--color-accent-soft) 45%, var(--fill));
 }
-.photocard .thumb img { width: 100%; height: 100%; object-fit: cover; }
-.photocard .thumb .ph { color: var(--color-text-secondary); font-size: var(--fs-caption); padding: var(--spacing-2); text-align: center; }
-.photocard .meta { padding: var(--spacing-2) var(--spacing-3); font-size: var(--fs-sub); line-height: 1.45; }
-.photocard .meta .qty { color: var(--color-text-accent); font-weight: 700; }
+.photocard .thumb-img { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.photocard .thumb-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photocard .thumb .ph {
+  color: var(--color-text-secondary); font-size: var(--fs-sub); font-weight: 700; letter-spacing: .08em;
+  padding: var(--spacing-2); text-align: center;
+}
+.photocard-qty {
+  position: absolute; right: 6px; bottom: 6px;
+  padding: 1px 8px; border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, .68); color: #fff;
+  font-size: var(--fs-caption); font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+.photocard .meta { display: grid; gap: 1px; min-width: 0; padding: 8px 10px 10px; font-size: var(--fs-caption); line-height: 1.4; }
+.photocard .meta > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.photocard .meta strong { font-size: var(--fs-sub); font-weight: 800; }
+.photocard .meta span { color: var(--color-text-secondary); }
+.photocard-pose {
+  position: absolute; left: 6px; top: 6px; display: none;
+  padding: 1px 8px; border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-background-card) 88%, transparent); color: var(--color-text-primary);
+  font-size: var(--fs-caption); font-weight: 700; line-height: 1.5;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+}
+.photocard .thumb-img:has(img) + .photocard-pose { display: block; }
 @media (max-width: 599px) {
   #home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-2); }
-  #home-grid .photocard .meta { padding: var(--spacing-1) var(--spacing-2); font-size: var(--fs-caption); line-height: 1.4; }
-  #home-grid .photocard .thumb .ph { font-size: var(--fs-caption); padding: var(--spacing-1); }
+  #home-grid .photocard .meta { padding: 6px 8px 8px; }
+  #home-grid .photocard .meta strong { font-size: var(--fs-caption); }
 }
+/* 取得したサムネイルはふわっと出す（キャッシュから出すときは即座に） */
+.thumb-in { animation: thumb-in .22s ease-out; }
+@keyframes thumb-in { from { opacity: 0; } }
 /* 所持表（マトリクス） */
 .matrix-controls { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; margin-bottom: 12px; }
 .matrix-controls:has(#matrix-member-field.hidden) { grid-template-columns: minmax(0, 220px); }
@@ -2173,7 +2198,26 @@ dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--s
   .trade-matrix-photo { width: 32px; }
 }
 .trade-card .trade-single-column { grid-template-columns: minmax(0, 1fr); }
-.trade-more-photos summary { cursor: pointer; min-height: 44px; align-content: center; color: var(--color-text-secondary); font-size: var(--fs-sub); }
+.trade-more-photos summary {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer; min-height: 44px; margin-top: 6px; border-radius: var(--radius-full);
+  background: var(--fill); color: var(--color-text-accent); font-size: var(--fs-sub); font-weight: 700;
+  list-style: none;
+}
+.trade-more-photos summary::-webkit-details-marker { display: none; }
+.trade-more-photos summary::after {
+  content: ""; width: 7px; height: 7px; margin-top: -3px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
+  transition: transform var(--duration-fast) ease;
+}
+.trade-more-photos[open] summary::after { margin-top: 3px; transform: rotate(-135deg); }
+.trade-more-photos[open] summary { margin-bottom: 6px; }
+/* 交換の待ち画面: 電波が弱く確認できていないことを知らせる */
+.trade-net-note {
+  margin: 0; padding: 8px 12px; border-radius: var(--photo-control-radius);
+  background: var(--color-warning-muted); color: var(--color-text-primary); font-size: var(--fs-sub); line-height: 1.5;
+}
+.trade-net-note.hidden { display: none; }
 /* 編集フォーム */
 .trade-results, #trade-editor, .trade-fields { display: grid; gap: var(--spacing-4); }
 #trade-editor > .section-heading { margin: 0; }
@@ -2668,7 +2712,7 @@ dialog.login-dialog .modal-body { max-height: calc(100dvh - 32px); overflow: aut
 
 /* 長いリストの画面外描画を省略する（高さは実寸の概算、表示時に実寸へ置き換わる） */
 .hgroup { content-visibility: auto; contain-intrinsic-size: auto 112px; }
-.photocard { content-visibility: auto; contain-intrinsic-size: auto 210px; }
+.photocard { content-visibility: auto; contain-intrinsic-size: auto 214px; }
 .trade-card { content-visibility: auto; contain-intrinsic-size: auto 340px; }
 /* content-visibility は描画をカードの枠で切るため、メニューを開いている間は解除して前面に出す */
 .trade-card:has(.trade-card-menu[open]) { content-visibility: visible; position: relative; z-index: 40; }

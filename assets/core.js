@@ -155,6 +155,29 @@ function withTimeout(ms, signal) {
   if (!signal) return timeout;
   return AbortSignal.any ? AbortSignal.any([signal, timeout]) : signal;
 }
+/* 取り直してよい通信失敗か。fetch の通信失敗は各ブラウザで TypeError になる。
+   時間切れ（TimeoutError）はすでに長く待ったので、中断（AbortError）は利用者の操作なので取り直さない。
+   端末がオフラインと分かっているときも、保存済みの表示へすぐ切り替えられるよう取り直さない。 */
+function isTransientFetchError(err) {
+  return err instanceof TypeError && navigator.onLine !== false;
+}
+/** 取り直す前の待ち（0.5秒→1.2秒＋ゆらぎ）。待っている間に画面を離れたら中断する。 */
+function retryPause(attempt, signal) {
+  const ms = (attempt === 1 ? 500 : 1200) + Math.random() * 300;
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason || new DOMException('Aborted', 'AbortError')); return; }
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(timer); reject(signal.reason || new DOMException('Aborted', 'AbortError')); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+/* 書き込みの応答が届かなかった（送れたかどうか分からない）失敗か。
+   通信失敗・時間切れ・中継の失敗（502/504）が該当する。呼び出し側はサーバーの状態を確かめてから案内する。 */
+function responseLost(err) {
+  if (!err) return false;
+  if (err.status) return err.status === 502 || err.status === 504;
+  return err instanceof TypeError || err.name === 'TimeoutError';
+}
 async function fetchApi(path, opts, shared = false) {
   // 共有取得では個別の signal で止めない（止めるのは待つ側だけ）。
   // ただし通信自体には上限を付ける。上限がないと、止まった接続で
@@ -165,8 +188,27 @@ async function fetchApi(path, opts, shared = false) {
   const largeBody = (typeof FormData !== 'undefined' && rest.body instanceof FormData)
     || (typeof rest.body === 'string' && rest.body.length > 1000000);
   const timeoutMs = timeout || (method === 'GET' ? 20000 : (largeBody ? 180000 : 60000));
-  const fetchSignal = withTimeout(timeoutMs, shared ? null : signal);
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...rest, ...(fetchSignal ? { signal: fetchSignal } : {}) });
+  // 読み取り（GET）だけは、電波が一瞬切れた・中継が一時的に失敗した（502/504）ときに
+  // 少し待って取り直す。書き込みは二重に反映しないよう自動ではやり直さない。
+  const attempts = method === 'GET' ? 3 : 1;
+  let res;
+  for (let attempt = 1; ; attempt++) {
+    const fetchSignal = withTimeout(timeoutMs, shared ? null : signal);
+    try {
+      res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...rest, ...(fetchSignal ? { signal: fetchSignal } : {}) });
+    } catch (err) {
+      if (attempt < attempts && isTransientFetchError(err) && !(!shared && signal?.aborted)) {
+        await retryPause(attempt, shared ? null : signal);
+        continue;
+      }
+      throw err;
+    }
+    if (attempt < attempts && (res.status === 502 || res.status === 504) && navigator.onLine !== false && !(!shared && signal?.aborted)) {
+      await retryPause(attempt, shared ? null : signal);
+      continue;
+    }
+    break;
+  }
   const data = await res.json().catch(() => ({}));
   if (res.status === 403 && ['photos_suspended', 'photos_invitation_required'].includes(data.error)) {
     apiCacheGeneration++;

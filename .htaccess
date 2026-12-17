@@ -26,10 +26,10 @@ RewriteRule ^(.+?)/?$ $1.html [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261216-13(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/add\.js$ assets/add.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261216-15(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261218-5(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/app\.css$ assets/app.css.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261216-14(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261218-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/app\.js$ assets/app.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261212-1(&|$)
@@ -38,19 +38,19 @@ RewriteRule ^assets/astryx-tokens\.css$ assets/astryx-tokens.css.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261212-5(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/continuity\.js$ assets/continuity.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261216-13(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261218-2(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/core\.js$ assets/core.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261212-2(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261218-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/drive\.js$ assets/drive.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261216-13(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261218-2(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/home\.js$ assets/home.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261212-3(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/lp\.js$ assets/lp.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261211-4(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261218-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/lucide-subset\.js$ assets/lucide-subset.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261216-11(&|$)
@@ -62,7 +62,7 @@ RewriteRule ^assets/settings\.js$ assets/settings.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261216-9(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/trade-import\.js$ assets/trade-import.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261216-8(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261218-3(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/trade\.js$ assets/trade.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261212-1(&|$)
@@ -85,9 +85,12 @@ RewriteRule ^assets/vendor/opencv\.js$ assets/vendor/opencv.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261210-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/vendor/qrcodejs/qrcode\.min\.js$ assets/vendor/qrcodejs/qrcode.min.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261212-2(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261218-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/wishlist\.js$ assets/wishlist.js.gz [L]
+RewriteCond %{QUERY_STRING} (^|&)v=20261218-3(&|$)
+RewriteCond %{REQUEST_FILENAME}.gz -f
+RewriteRule ^assets/uploads\.js$ assets/uploads.js.gz [L]
 # HTML は都度再検証させる（古い画面がモバイルに残らないように）
 # 版数付き（?v=）の JS/CSS は URL 自体が版なので、再検証なしで長期キャッシュさせる
 RewriteCond %{QUERY_STRING} (^|&)v=

@@ -7,11 +7,11 @@ function mountHome(view) {
   const isDirectory = Boolean(browse && !pageName);
   const pageField = browse === 'member' ? 'member_name' : 'kind_name';
   const browseLabel = browse === 'member' ? 'メンバー別' : '衣装・シリーズ別';
-  const collection = { holdings: [], thumbUrls: new Map(), detail: null };
+  const collection = { holdings: [], detail: null };
 
   /* ============ 一覧 ============ */
   const POSES = ['ヨリ', 'チュウ', '座り', 'ヒキ'];
-  const THUMB_CONCURRENCY = 3;
+  const THUMB_CONCURRENCY = 4;
   let completeFilter = 'all';
   let homeLoading = true;
   let matrixMembers;
@@ -292,45 +292,41 @@ function mountHome(view) {
     $('#home-duplicates').checked = false;
     renderHome();
   }
+  /* 写真がある所持ポーズは、ポーズ名の下に写真を置き、大きな数字の代わりに右下のバッジで枚数を示す。
+     クリックは #home-table に1つだけ付けた委譲で受ける（カードごとに付けない） */
   function posesHtml(g) {
     const poses = g.personalOnly ? Object.keys(g.poses) : [...new Set([...POSES, ...Object.keys(g.poses)])];
     return poses.map(p => {
       const e = g.poses[p];
-      return e
-        ? `<button type="button" class="hg-pose${e.qty > 1 ? ' has-duplicates' : ''}" data-pose="${esc(p)}" aria-label="${esc(`${g.member}『${g.kind}』の${p} ${e.qty}枚`)}"><span>${esc(p)}</span><b>${e.qty}</b></button>`
-        : `<button type="button" class="hg-pose none" data-add-member="${esc(g.member)}" data-add-kind="${esc(g.kind)}" data-add-pose="${p}" aria-label="${esc(`${g.member}『${g.kind}』の${p}を追加`)}"><span>${p}</span><b>＋</b></button>`;
+      if (!e) return `<button type="button" class="hg-pose none" data-add-member="${esc(g.member)}" data-add-kind="${esc(g.kind)}" data-add-pose="${esc(p)}" aria-label="${esc(`${g.member}『${g.kind}』の${p}を追加`)}"><span>${esc(p)}</span><b>＋</b></button>`;
+      const ref = imageRef(e.holding);
+      const body = canReadImage(ref)
+        ? `<span class="pose-photo" aria-hidden="true"><span class="pose-thumbnail" data-ref="${esc(ref)}"></span>${e.qty > 1 ? `<span class="pose-count-badge">×${e.qty}</span>` : ''}</span>`
+        : `<b>${e.qty}</b>`;
+      return `<button type="button" class="hg-pose${e.qty > 1 ? ' has-duplicates' : ''}" data-pose="${esc(p)}" aria-label="${esc(`${g.member}『${g.kind}』の${p} ${e.qty}枚`)}"><span>${esc(p)}</span>${body}</button>`;
     }).join('');
   }
-  function bindPoses(el, g) {
-    el.querySelectorAll('.hg-pose[data-pose]').forEach(btn => {
-      const entry = g.poses[btn.dataset.pose];
-      const ref = imageRef(entry.holding);
-      if (canReadImage(ref)) {
-        const photo = document.createElement('span');
-        photo.className = 'pose-photo';
-        photo.setAttribute('aria-hidden', 'true');
-        const thumbnail = document.createElement('span');
-        thumbnail.className = 'pose-thumbnail';
-        photo.append(thumbnail);
-        if (entry.qty > 1) {
-          const badge = document.createElement('span');
-          badge.className = 'pose-count-badge';
-          badge.textContent = '×' + entry.qty;
-          photo.append(badge);
-        }
-        // 写真はポーズ名の下に置き、写真がある場合は下の大きな数字を外す（枚数は写真右下のバッジで示す）
-        btn.querySelector('span')?.after(photo);
-        btn.querySelector('b')?.remove();
-        loadThumb(ref, thumbnail);
-      }
-      btn.addEventListener('click', () => openDetail(entry));
-    });
-    el.querySelectorAll('.hg-pose[data-add-member]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        openCatalogPose(btn.dataset.addMember, btn.dataset.addKind, btn.dataset.addPose);
-      });
-    });
+  /** 描いた要素の中の写真枠（data-ref）にサムネイルを読み込む */
+  function loadRefThumbs(root) {
+    for (const el of root.querySelectorAll('[data-ref]')) loadThumb(el.dataset.ref, el);
   }
+  let tableGroups = new Map();
+  let gridHoldings = new Map();
+  $('#home-table').addEventListener('click', event => {
+    const btn = event.target.closest('.hg-pose');
+    if (!btn) return;
+    if (btn.dataset.addMember) {
+      openCatalogPose(btn.dataset.addMember, btn.dataset.addKind, btn.dataset.addPose);
+      return;
+    }
+    const entry = tableGroups.get(btn.closest('.hgroup')?.dataset.key)?.poses[btn.dataset.pose];
+    if (entry) openDetail(entry);
+  });
+  $('#home-grid').addEventListener('click', event => {
+    const card = event.target.closest('.photocard[data-holding-id]');
+    const holding = card && gridHoldings.get(card.dataset.holdingId);
+    if (holding) openDetail(holding);
+  });
   const poseDialog = $('#pose-add');
   const poseForm = $('#pose-add-form');
   const poseFile = $('#pose-add-file');
@@ -486,17 +482,13 @@ function mountHome(view) {
       poseSave.disabled = poseClose.disabled = poseFile.disabled = false;
     }
   });
-  function buildHgroup(g, gi = 0) {
-    const el = document.createElement('div');
-    el.className = 'hgroup';
-    el.dataset.key = setKey(g.member, g.kind);
-    el.style.animationDelay = (Math.min(gi, 7) * 40) + 'ms';
+  function hgroupHtml(g) {
     const memberLink = `<a href="${esc(browseHref('member', g.member))}">${esc(g.member)}</a>`;
     const kindLink = `<a href="${esc(browseHref('kind', g.kind))}">${esc(g.kind)}</a>`;
     const names = pageName
       ? `<div class="hg-member">${browse === 'member' ? kindLink : memberLink}</div>`
       : `<div class="hg-member">${memberLink}</div><div class="hg-kind">${kindLink}</div>`;
-    el.innerHTML = `
+    return `<div class="hgroup" data-key="${esc(setKey(g.member, g.kind))}">
       <div class="hg-head">
         <div class="hg-names">${names}</div>
         <div class="hg-set-count">
@@ -505,9 +497,7 @@ function mountHome(view) {
         </div>
       </div>
       ${setBarHtml(g)}
-      <div class="hg-poses">${posesHtml(g)}</div>`;
-    bindPoses(el, g);
-    return el;
+      <div class="hg-poses">${posesHtml(g)}</div></div>`;
   }
   function setProgressHtml(group) {
     if (group.personalOnly) return '<span class="hg-progress">手入力</span>';
@@ -522,8 +512,9 @@ function mountHome(view) {
   }
   function renderTable(groups) {
     const wrap = $('#home-table');
-    wrap.innerHTML = '';
-    groups.forEach((g, gi) => wrap.appendChild(buildHgroup(g, gi)));
+    tableGroups = new Map(groups.map(g => [setKey(g.member, g.kind), g]));
+    wrap.innerHTML = groups.map(hgroupHtml).join('');
+    loadRefThumbs(wrap);
   }
   function renderDirectory(groups) {
     const outer = new Map();
@@ -550,21 +541,22 @@ function mountHome(view) {
     }
     $('#home-table').replaceChildren(...(rows.length ? [directory] : []));
   }
+  /* グリッド: 写真は実物と同じ縦横比で全体を見せ、2枚以上は右下に枚数を重ねる。
+     写真が無い間はポーズ名を中央に、写真が出たら左上の札に出す。
+     下はメンバー名と衣装名を1行ずつにして、カードの高さをそろえる。 */
   function renderGrid(list) {
     const grid = $('#home-grid');
-    grid.innerHTML = '';
-    [...list].sort((a, b) => compareHomeQuantity(a.quantity, b.quantity)).forEach((h, i) => {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'photocard';
-      card.dataset.holdingId = h.id;
-      card.style.animationDelay = (Math.min(i, 7) * 40) + 'ms';
-      card.innerHTML = `<div class="thumb"><span class="ph">${esc(h.member_name)}<br>${esc(h.pose)}</span></div>
-        <div class="meta">${esc(h.member_name)} ・ ${esc(h.pose)}<br>${esc(h.kind_name)}<br><span class="qty">${h.quantity} 枚</span></div>`;
-      card.addEventListener('click', () => openDetail(h));
-      grid.appendChild(card);
-      loadThumb(imageRef(h), card.querySelector('.thumb'));
-    });
+    const sorted = [...list].sort((a, b) => compareHomeQuantity(a.quantity, b.quantity));
+    gridHoldings = new Map(sorted.map(h => [String(h.id), h]));
+    grid.innerHTML = sorted.map(h => {
+      const qty = Number(h.quantity);
+      const ref = imageRef(h);
+      return `<button type="button" class="photocard" data-holding-id="${esc(h.id)}" aria-label="${esc(`${h.member_name} ${h.kind_name} ${h.pose} ${qty}枚`)}">
+        <span class="thumb" aria-hidden="true"><span class="thumb-img"${canReadImage(ref) ? ` data-ref="${esc(ref)}"` : ''}><span class="ph">${esc(h.pose)}</span></span><span class="photocard-pose">${esc(h.pose)}</span>${qty > 1 ? `<span class="photocard-qty">×${qty}</span>` : ''}</span>
+        <span class="meta" aria-hidden="true"><strong>${esc(h.member_name)}</strong><span>${esc(h.kind_name)}</span></span>
+      </button>`;
+    }).join('');
+    loadRefThumbs(grid);
   }
   function loadMatrixData(url) {
     const request = { loading: true };
@@ -611,6 +603,17 @@ function mountHome(view) {
       return;
     }
     if (!pageName) populateMatrixMembers(matrixMembers.data.members);
+    if (!pageName && !matrixMember) {
+      // 選ぶまで空のままにせず、いちばん多く持っているメンバーの表から見せる
+      const select = $('#matrix-member');
+      const choices = new Set([...select.options].map(option => option.value).filter(Boolean));
+      const counts = new Map();
+      for (const h of collection.holdings) {
+        if (choices.has(h.member_name)) counts.set(h.member_name, (counts.get(h.member_name) || 0) + Number(h.quantity));
+      }
+      const top = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (top) select.value = matrixMember = top;
+    }
     if (!matrixMember) {
       result.replaceChildren();
       setMatrixStatus('メンバーを選ぶと、衣装ごとの所持状況が表示されます。');
@@ -769,7 +772,9 @@ function mountHome(view) {
     $('#home-empty-add').href = addHref({ mode: 'manual' });
   }
 
-  /* ============ サムネイル（遅延復号・同時3件まで） ============ */
+  /* ============ サムネイル ============
+     画面に近づいたものから取得する（同時 THUMB_CONCURRENCY 件まで）。
+     取得済みは drive.js の共有キャッシュから即座に出すので、一覧へ戻っても取り直さない。 */
   const thumbObserver = new IntersectionObserver(entries => {
     for (const en of entries) {
       if (!en.isIntersecting) continue;
@@ -777,16 +782,31 @@ function mountHome(view) {
       const id = en.target.dataset.thumbId;
       if (id) enqueueThumb(id, en.target);
     }
-  }, { rootMargin: '200px' });
+  }, { rootMargin: '320px 0px' });
   let thumbActive = 0;
   const thumbQueue = [];
   function enqueueThumb(imageId, el) {
     thumbQueue.push({ imageId, el });
     pumpThumbQueue();
   }
+  /* 次に取るものを選ぶ。検索などで描き直して外れた要素の分は取らず、
+     いま画面に見えている要素を先にする（速くスクロールしたとき、通り過ぎた分を後回しにする）。 */
+  function nextThumbJob() {
+    for (let i = thumbQueue.length - 1; i >= 0; i--) {
+      if (!thumbQueue[i].el.isConnected) thumbQueue.splice(i, 1);
+    }
+    if (!thumbQueue.length) return null;
+    const bottom = window.innerHeight;
+    const visible = thumbQueue.findIndex(job => {
+      const rect = job.el.getBoundingClientRect();
+      return rect.height > 0 && rect.bottom > 0 && rect.top < bottom;
+    });
+    return thumbQueue.splice(Math.max(visible, 0), 1)[0];
+  }
   function pumpThumbQueue() {
-    while (thumbActive < THUMB_CONCURRENCY && thumbQueue.length) {
-      const job = thumbQueue.shift();
+    while (thumbActive < THUMB_CONCURRENCY) {
+      const job = nextThumbJob();
+      if (!job) return;
       thumbActive++;
       runThumb(job.imageId, job.el).finally(() => { thumbActive--; pumpThumbQueue(); });
     }
@@ -794,56 +814,53 @@ function mountHome(view) {
   function thumbSize(el) {
     if (el.classList.contains('hg-thumb')) return el.closest('.collection-directory') ? [62, 86] : [46, 64];
     if (el.classList.contains('detail-thumb-img')) return [56, 80];
-    return [360, 461];
+    return [356, 508];
   }
-  function setThumbImg(el, url, imageId) {
+  function setThumbImg(el, url, imageId, fresh = false) {
     const [w, h] = thumbSize(el);
     const img = document.createElement('img');
     img.alt = '';
     img.decoding = 'async';
     img.width = w;
     img.height = h;
+    if (fresh) img.className = 'thumb-in';
     // 表示できることを確認してから代替表示（メンバー名・ポーズ名など）と入れ替える。
     // 先に入れ替えると、壊れた画像では壊れた画像アイコンだけが残り、名前も消える。
-    img.onload = () => { el.innerHTML = ''; el.appendChild(img); };
-    img.onerror = () => {
+    // decode() で復号を描画の外で済ませてから差し込み、スクロール中のカクつきを避ける。
+    img.src = url;
+    const ready = typeof img.decode === 'function'
+      ? img.decode()
+      : new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; });
+    return ready.then(() => {
+      if (el.isConnected) el.replaceChildren(img);
+    }, () => {
       // 壊れた画像の URL を覚えたままにすると、再描画しても同じ壊れた画像を出し続ける。
       // 覚えた分を捨て、次回の描画で取得し直せるようにする（その場では再試行しない）。
-      if (imageId && collection.thumbUrls.get(imageId) === url) revokeThumb(imageId);
+      if (imageId) forgetPhotoThumb(imageId.slice(6), url);
       const ph = el.querySelector('.ph');
       if (ph && ph.textContent === '読み込み中…') ph.textContent = '表示できません';
-    };
-    img.src = url;
+    });
   }
   function loadThumb(imageId, thumbEl) {
     if (!thumbEl || !canReadImage(imageId)) return;
-    if (collection.thumbUrls.has(imageId)) { setThumbImg(thumbEl, collection.thumbUrls.get(imageId), imageId); return; }
+    const cached = cachedPhotoThumb(imageId.slice(6));
+    if (cached) { setThumbImg(thumbEl, cached, imageId); return; }
     thumbEl.dataset.thumbId = imageId;
     thumbObserver.observe(thumbEl);
   }
+  /* 外した・削除した写真のサムネイルを共有キャッシュから捨てる */
+  function revokeThumb(imageId) {
+    if (!imageId) return;
+    const id = imageId.slice(6);
+    const url = cachedPhotoThumb(id);
+    if (url) forgetPhotoThumb(id, url);
+  }
   async function runThumb(imageId, thumbEl) {
     try {
-      if (collection.thumbUrls.has(imageId)) { setThumbImg(thumbEl, collection.thumbUrls.get(imageId), imageId); return; }
-      const blob = await fetchDrivePhoto(imageId.slice(6), 'thumb');
-      if (!active()) return;
-      const url = URL.createObjectURL(blob);
-      const existing = collection.thumbUrls.get(imageId);
-      if (existing) URL.revokeObjectURL(url);
-      else collection.thumbUrls.set(imageId, url);
-      setThumbImg(thumbEl, existing || url, imageId);
+      const url = await loadPhotoThumb(imageId.slice(6));
+      if (!active() || !thumbEl.isConnected) return;
+      await setThumbImg(thumbEl, url, imageId, true);
     } catch { /* サムネイルなし表示のまま */ }
-  }
-  function revokeThumb(imageId) {
-    const url = collection.thumbUrls.get(imageId);
-    if (!url) return;
-    try { URL.revokeObjectURL(url); } catch {}
-    collection.thumbUrls.delete(imageId);
-  }
-  function revokeThumbUrls() {
-    for (const url of collection.thumbUrls.values()) {
-      try { URL.revokeObjectURL(url); } catch {}
-    }
-    collection.thumbUrls.clear();
   }
   async function fetchFullImage(imageId) {
     const blob = await fetchDrivePhoto(imageId.slice(6));
@@ -1076,7 +1093,25 @@ function mountHome(view) {
       return;
     }
     wrap.classList.remove('hidden');
-    wrap.classList.add('skeleton');
+    img.onload = img.onerror = null;
+    // 一覧で取得済みの縮小画像があれば先に出し、原寸が届いたら差し替える（開いた直後から写真が見える）。
+    const preview = cachedPhotoThumb(imageRef(h).slice(6));
+    if (preview) {
+      img.src = preview;
+      img.style.visibility = '';
+      wrap.classList.remove('skeleton');
+    } else wrap.classList.add('skeleton');
+    const failed = () => {
+      if (token !== detailState.imgToken) return;
+      revokeDetailUrl();
+      if (preview) {
+        if (img.getAttribute('src') !== preview) img.src = preview;
+        return;
+      }
+      wrap.classList.add('hidden');
+      wrap.classList.remove('skeleton');
+      if (h.drive_file_id) $('#detail-connect').classList.toggle('hidden', hasPhotoDrive());
+    };
     try {
       const { blob } = await fetchFullImage(imageRef(h));
       if (token !== detailState.imgToken) return;
@@ -1087,20 +1122,10 @@ function mountHome(view) {
         img.style.visibility = '';
         wrap.classList.remove('skeleton');
       };
-      img.onerror = () => {
-        if (token !== detailState.imgToken) return;
-        wrap.classList.add('hidden');
-        wrap.classList.remove('skeleton');
-        revokeDetailUrl();
-        if (h.drive_file_id) $('#detail-connect').classList.toggle('hidden', hasPhotoDrive());
-      };
+      img.onerror = failed;
       img.src = url;
     } catch {
-      if (token === detailState.imgToken) {
-        wrap.classList.add('hidden');
-        wrap.classList.remove('skeleton');
-        if (h.drive_file_id) $('#detail-connect').classList.toggle('hidden', hasPhotoDrive());
-      }
+      failed();
     }
   }
   function setDetailInert(inert) {
@@ -1130,7 +1155,7 @@ function mountHome(view) {
   $('#detail-close').addEventListener('click', closeDetail);
   $('#detail-connect').addEventListener('click', () => showPhotoDrivePrompt());
   document.addEventListener('photo-drive-change', () => {
-    revokeThumbUrls();
+    clearPhotoThumbs();
     renderHome();
     if (collection.detail) {
       renderDetailThumbs();
@@ -1291,7 +1316,7 @@ function mountHome(view) {
     setBtnLoading(button, true);
     try {
       await post('api/holdings.php', { action: 'delete', id: h.id });
-      if (imageRef(h)) revokeThumb(imageRef(h));
+      revokeThumb(imageRef(h));
       collection.holdings = collection.holdings.filter(x => x.id !== h.id);
       d.holdings = d.holdings.filter(x => x.id !== h.id);
       if (!d.holdings.length) {
@@ -1342,7 +1367,8 @@ function mountHome(view) {
       setBtnLoading(button, false);
     }
   });
-  const releaseImages = () => { revokeThumbUrls(); revokeDetailUrl(); };
+  // サムネイルは共有キャッシュに残し、一覧へ戻ったときにすぐ出す。拡大用の原寸だけ解放する。
+  const releaseImages = () => { revokeDetailUrl(); };
   view.leave = () => {
     if (poseDialog.open) poseDialog.close();
     closeDetail();

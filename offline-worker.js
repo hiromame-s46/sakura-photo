@@ -1,6 +1,6 @@
 'use strict';
 
-const shellCache = 'sakura-photos-shell-v214';
+const shellCache = 'sakura-photos-shell-v215';
 const root = new URL(self.registration.scope);
 const shellUrl = root.href;
 const pageNames = ['home', 'wishlist', 'add', 'trade', 'messages', 'settings'];
@@ -55,8 +55,8 @@ async function fetchOrCached(request, cached, onFresh) {
   return waited.response;
 }
 const routeWarmAssets = [
-  'assets/home.js?v=20261218-1',
-  'assets/wishlist.js?v=20261212-2',
+  'assets/home.js?v=20261218-2',
+  'assets/wishlist.js?v=20261218-1',
   'assets/settings.js?v=20261217-1',
   'assets/lp.js?v=20261214-13',
 ];
@@ -172,7 +172,9 @@ self.addEventListener('fetch', event => {
   }
   // xml は顔カスケード（版数付き）。初回取得時にキャッシュし、2回目以降と
   // オフライン再訪で約930KBの再取得を避ける。precache はしない。
-  const isAsset = /^assets\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:js|css|png|xml|woff2)$/i.test(path);
+  // ファイル名の途中の「.」も許す（vendor/qrcodejs/qrcode.min.js がキャッシュされず、
+  // 電波の無い会場でトレード画面の JS がそろわず開けなかった）。
+  const isAsset = /^assets\/(?:[a-z0-9_-]+\/)*[a-z0-9_-][a-z0-9_.-]*\.(?:js|css|png|xml|woff2)$/i.test(path);
   if (!isAsset) return;
   // 版数付き資産は URL 自体が版なので、キャッシュ優先で再検証の往復を消す。
   if (url.searchParams.has('v')) {

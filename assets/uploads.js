@@ -320,6 +320,8 @@ const photoUploads = (() => {
       <div class="upload-clear-row hidden"><button type="button" class="btn upload-clear">完了した履歴を消去</button></div>
       <div class="upload-links"><a class="btn primary" href="home">コレクションを見る</a><a class="btn" href="add">続けて追加</a></div>
       <p class="upload-guide">保存が終わるまで、この端末のブラウザデータを消さないでください。完了・取り消しの履歴は24時間表示します。</p>`;
+    // 画面のアイコン置き換えは mount の前に済んでいるため、差し込んだ分はここで描く
+    if (window.lucide) lucide.createIcons();
     const list = root.querySelector('.upload-list');
     const uid = state.user.id;
     const format = new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });

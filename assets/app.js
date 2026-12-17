@@ -13,10 +13,11 @@ const appRoutes = {
    offline-worker.js の routeWarmAssets（軽い画面だけ）とそろえること。 */
 const photoScanScript = 'assets/photo-scan.js?v=20261217-2';
 const routeScripts = {
-  home: ['assets/home.js?v=20261218-1'],
-  wishlist: ['assets/wishlist.js?v=20261212-2'],
+  home: ['assets/home.js?v=20261218-2'],
+  wishlist: ['assets/wishlist.js?v=20261218-1'],
   add: [photoScanScript, 'assets/trade-import.js?v=20261216-9', 'assets/add.js?v=20261218-2'],
-  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/vendor/jsqr/jsQR.js?v=20261214-1', 'assets/chat-crypto.js?v=20261214-14', 'assets/trade.js?v=20261218-1'],
+  // QR の読み取り部品（jsQR、約250KB）は、カメラで読み取るときだけ ensureJsQr() で読む
+  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/chat-crypto.js?v=20261214-14', 'assets/trade.js?v=20261218-3'],
   settings: ['assets/settings.js?v=20261217-1'],
 };
 routeScripts.messages = routeScripts.trade;
@@ -104,6 +105,26 @@ function loadRouteScripts(name) {
 /* home / trade は画像変換のときだけ photo-scan が要るので、その場で読む */
 function ensurePhotoScan() {
   return loadPhotoScript(photoScanScript);
+}
+/* QR の読み取り部品。BarcodeDetector の無いブラウザ（iPhone の Safari など）で、
+   アプリ内のカメラで櫻コードを読むときだけ使う。トレード画面の初回表示からは外し、
+   読み取りを開いた時点で読む。 */
+const jsQrScript = 'assets/vendor/jsqr/jsQR.js?v=20261214-1';
+function ensureJsQr() {
+  return loadPhotoScript(jsQrScript);
+}
+/* 会場では電波が弱く、その場で読み込めないことがある。トレード画面が落ち着いたあと、
+   必要なブラウザでだけ低優先で取得して SW のキャッシュに入れておく（実行はしない）。
+   link rel=prefetch は Safari が対応していないため fetch で取る。省データ・低速回線では取らない。 */
+let jsQrWarmed = false;
+function warmJsQr() {
+  if (jsQrWarmed || 'BarcodeDetector' in window || connectionIsConstrained()) return;
+  jsQrWarmed = true;
+  const run = () => fetch(jsQrScript, { priority: 'low' }).catch(() => { jsQrWarmed = false; });
+  setTimeout(() => {
+    if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 5000 });
+    else run();
+  }, 4000);
 }
 /* 省データ設定や低速回線か。SW の precache 範囲と画面 JS の先読みの両方で使う。
    navigator.connection が無い環境（Safari 等）では判定できないため通常扱いにする。 */

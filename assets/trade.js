@@ -1139,7 +1139,6 @@ function mountTrade(view) {
         const left = Number(card.quantity) - committed;
         if (type === 'give' && canShare && listing.image_ids?.includes(Number(card.catalog_id))) {
           const image = tradeElement('img', '', 'trade-matrix-photo');
-          image.loading = 'lazy';
           image.alt = '';
           image.loading = 'lazy';
           image.decoding = 'async';
@@ -1205,13 +1204,28 @@ function mountTrade(view) {
         const label = (type === 'give' ? '譲' : '求') + 'の写真';
         return byKind ? tradePhotoTableByKind(subset, label, renderCell) : tradePhotoTable(tradePhotoGroups(subset), label, renderCell);
       };
-      const compact = !own && !sharedView && groups.length > 3;
-      side.append(renderGroups(compact ? groups.slice(0, 3) : groups));
-      if (compact) {
+      // 一覧では、一致した写真を先頭に表の4行（衣装またはメンバーの行）までを見せ、残りは「ほか N種」に畳む。
+      // 1行だけ隠すのは手間が増えるだけなので、5行までは全部出す。自分・共有・詳細の画面では全部出す
+      const ROW_LIMIT = 4;
+      const totalRows = groups.reduce((sum, [, rows]) => sum + rows.size, 0);
+      const shown = [];
+      const folded = [];
+      if (!own && !sharedView && totalRows > ROW_LIMIT + 1) {
+        let budget = ROW_LIMIT;
+        for (const [heading, rows] of groups) {
+          const entries = [...rows];
+          if (budget > 0) shown.push([heading, new Map(entries.slice(0, budget))]);
+          if (entries.length > budget) folded.push([heading, new Map(entries.slice(Math.max(budget, 0)))]);
+          budget -= entries.length;
+        }
+      } else shown.push(...groups);
+      side.append(renderGroups(shown));
+      if (folded.length) {
+        const foldedCount = folded.reduce((sum, [, rows]) => sum + [...rows.values()].reduce((n, list) => n + list.length, 0), 0);
         const key = listing.token + ':' + type;
         const details = tradeElement('details', '', 'trade-more-photos');
         details.open = expandedListings.has(key);
-        details.append(tradeElement('summary', 'ほか ' + (groups.length - 3) + (byKind ? '衣装' : '人')), renderGroups(groups.slice(3)));
+        details.append(tradeElement('summary', 'ほか ' + foldedCount + '種'), renderGroups(folded));
         details.addEventListener('toggle', () => {
           if (!details.isConnected) return;
           if (details.open) expandedListings.add(key);
@@ -2047,7 +2061,23 @@ function mountTrade(view) {
     saveTradeDraft();
     return true;
   }
+  /* 公開・更新の応答が届かなかったとき、サーバーの自分の募集が送った内容になっているか */
+  let publishUncertain = false;
+  async function publishedOnServer(body) {
+    try {
+      const { own } = await api(tradeApi, { signal, cache: 'no-store' });
+      if (!own || (body.token && own.token !== body.token)) return false;
+      const same = side => {
+        const sent = new Map(body[side].map(card => [Number(card.catalog_id), Number(card.quantity)]));
+        return own[side].length === sent.size && own[side].every(card => sent.get(Number(card.catalog_id)) === Number(card.quantity));
+      };
+      const modes = list => [...list].sort().join(',');
+      return same('give') && same('want') && own.alias === body.alias && (own.note || '') === body.note
+        && modes(listingModes(own)) === modes(body.modes);
+    } catch { return false; }
+  }
   async function openTradeEditor(giveId, wanted) {
+    publishUncertain = false;
     const own = board.own;
     tradeWizardActive = tradeWizardMedia.matches;
     tradeWizardStep = wanted && !giveId ? 2 : 1;
@@ -2166,6 +2196,35 @@ function mountTrade(view) {
     dialog.showModal();
     dialog.focus({ preventScroll: true });
     return { dialog, content, status, close };
+  }
+
+  /* 交換の待ち画面で、相手の操作を確かめる通信が通らないとき、そのことを画面に出す。
+     黙って「読み取ってください」のまま待たせると、電波の弱い会場で止まったのか分からない。
+     失敗が続くほど確認の間隔を空け（最大12秒）、つながったら（online）すぐ確かめ直す。 */
+  function exchangeConnection(dialog, anchor, recheck) {
+    const note = tradeElement('p', '', 'trade-net-note hidden');
+    note.setAttribute('role', 'status');
+    anchor.after(note);
+    let failures = 0;
+    const onOnline = () => { if (dialog.open && active()) recheck(); };
+    window.addEventListener('online', onOnline, { signal });
+    dialog.addEventListener('close', () => window.removeEventListener('online', onOnline), { once: true });
+    return {
+      ok() {
+        if (!failures) return;
+        failures = 0;
+        note.classList.add('hidden');
+        note.textContent = '';
+      },
+      fail() {
+        failures++;
+        note.textContent = navigator.onLine === false
+          ? 'オフラインです。つながると自動で確認を再開します。'
+          : '電波が弱く、相手の操作を確認できていません。つながり次第、自動で確認を続けます。';
+        note.classList.remove('hidden');
+      },
+      delay(base) { return pollDelay(failures ? Math.min(base * 2 ** failures, 12000) : base); },
+    };
   }
 
   /* 画像は複製しない。サーバーには「この写真を共有する」ことだけを伝え、
@@ -2289,18 +2348,32 @@ function mountTrade(view) {
     const cards = tradeElement('div');
     exchangeCards(cards, { give: exchange.give, want: exchange.proposal.cards });
     const actions = tradeElement('div', '', 'trade-plan-actions');
+    const finish = async completed => {
+      onDone();
+      container.replaceChildren();
+      exchangeCards(container, completed);
+      status.textContent = '交換を完了し、双方の所持枚数と履歴に反映しました。';
+      appendExchangeDownloads(container, status, completed);
+      await loadTrade();
+    };
     const confirm = tradeButton('交換を完了', async () => {
       confirm.disabled = back.disabled = true;
       status.textContent = '双方の所持枚数を更新中…';
       try {
         const result = await post(tradeApi, { action: 'confirm_exchange', exchange: exchange.token, rev: exchange.proposal.rev });
-        onDone();
-        container.replaceChildren();
-        exchangeCards(container, result.exchange);
-        status.textContent = '交換を完了し、双方の所持枚数と履歴に反映しました。';
-        appendExchangeDownloads(container, status, result.exchange);
-        await loadTrade();
+        await finish(result.exchange);
       } catch (err) {
+        // 応答だけが届かなかった場合は、完了していたかをサーバーで確かめる（完了の送り直しは二重に反映されない）
+        if (responseLost(err)) {
+          status.textContent = '通信が途切れました。完了できたかを確かめています…';
+          try {
+            const { exchange: latest } = await api(tradeApi + '?exchange=' + encodeURIComponent(exchange.token), { signal, cache: 'no-store' });
+            if (latest.completed_at) { await finish(latest); return; }
+          } catch {}
+          status.textContent = '電波が弱く、まだ完了していません。電波の良い場所で、もう一度「交換を完了」を押してください。';
+          confirm.disabled = back.disabled = false;
+          return;
+        }
         status.textContent = err.data?.error === 'exchange_proposal_changed' ? '相手が内容を直しました。もう一度確かめてください。' : tradeError(err);
         confirm.disabled = back.disabled = false;
         if (err.data?.error === 'exchange_proposal_changed') onReturned();
@@ -2343,6 +2416,11 @@ function mountTrade(view) {
       document.removeEventListener('visibilitychange', onVisibility);
     }, { once: true });
     /* 相手が8桁を入力したら、ここに4桁のワンタイムパスワードを大きく出す（相手に見せて入力してもらう） */
+    const connection = exchangeConnection(dialog, status, () => {
+      if (finished || !exchange) return;
+      clearTimeout(poll);
+      check();
+    });
     const joinBox = tradeElement('div', '', 'trade-otp hidden');
     joinBox.setAttribute('role', 'status');
     joinBox.setAttribute('aria-live', 'assertive');
@@ -2389,13 +2467,15 @@ function mountTrade(view) {
       const expires = Number(exchange?.expires_at) * 1000;
       if (Number.isFinite(expires) && expires > 0 && expires <= Date.now()) { expire(); return; }
       showRemaining();
-      poll = setTimeout(check, 3000);
+      poll = setTimeout(check, connection.delay(3000));
     }
     async function check() {
       if (finished || !dialog.open || !active() || document.hidden || !exchange) return;
+      clearTimeout(poll);
       try {
         const { exchange: latest } = await api(tradeApi + '?exchange=' + encodeURIComponent(exchange.token), { signal });
         if (finished || !dialog.open || !active()) return;
+        connection.ok();
         showJoin(latest);
         if (latest.proposal && !latest.completed_at) {
           // 相手が入力した。内容を確かめて完了するまで、期限は延びている
@@ -2412,7 +2492,7 @@ function mountTrade(view) {
               stop();
             });
           }
-          poll = setTimeout(check, 3000);
+          poll = setTimeout(check, connection.delay(3000));
           return;
         }
         if (latest.completed_at) {
@@ -2432,6 +2512,7 @@ function mountTrade(view) {
           area.replaceChildren(tradeButton('新しいQRコードを作る', () => { dialog.close(); recreate(); }, 'btn', 'qr-code'));
           return;
         }
+        if (responseLost(error)) connection.fail();
       }
       schedule();
     }
@@ -3917,10 +3998,10 @@ function mountTrade(view) {
       tradeButton('コードを入力する', () => { dialog.close(); showEnterCode(); }, 'btn', 'key-round'));
     let detector = null;
     try { if ('BarcodeDetector' in window) detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch { detector = null; }
-    if (!detector && typeof window.jsQR !== 'function') {
-      status.textContent = 'このブラウザではカメラでのQR読み取りができません。「コードで交換」をお使いください。';
-      return;
-    }
+    // BarcodeDetector が無いときは jsQR をここで読む（カメラの許可を待つ間に並行して取得する）
+    const decoderReady = detector || typeof window.jsQR === 'function'
+      ? Promise.resolve(true)
+      : ensureJsQr().then(() => typeof window.jsQR === 'function', () => false);
     const canvas = document.createElement('canvas');
     let stream = null;
     let timer = null;
@@ -3941,7 +4022,7 @@ function mountTrade(view) {
           if (detector) {
             const codes = await detector.detect(video);
             text = codes?.[0]?.rawValue || null;
-          } else {
+          } else if (typeof window.jsQR === 'function') {
             const scale = Math.min(1, 960 / video.videoWidth);
             canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
             canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
@@ -3984,6 +4065,15 @@ function mountTrade(view) {
       if (stopped || !dialog.open) { stream.getTracks().forEach(track => track.stop()); stream = null; return; }
       video.srcObject = stream;
       try { await video.play(); } catch {}
+      if (!detector) {
+        status.textContent = '読み取りの準備をしています…';
+        if (!await decoderReady) {
+          stop();
+          if (dialog.open) status.textContent = '読み取りの部品を読み込めませんでした。電波の良い場所でもう一度開くか、「コードを入力する」から8桁の番号で交換してください。';
+          return;
+        }
+        if (stopped || !dialog.open) return;
+      }
       status.textContent = 'QRコードを探しています…';
       scanFrame();
     })();
@@ -4326,6 +4416,11 @@ function mountTrade(view) {
       let waitTimer;
       let waiting = false;
       dialog.addEventListener('close', () => { waiting = false; clearTimeout(waitTimer); }, { once: true });
+      const connection = exchangeConnection(dialog, status, () => {
+        if (!waiting) return;
+        clearTimeout(waitTimer);
+        checkWaiting();
+      });
       function showWaiting(latest) {
         waiting = true;
         selectionArea.classList.add('hidden');
@@ -4343,14 +4438,16 @@ function mountTrade(view) {
         }, 'btn', 'rotate-ccw'));
         waitBox.classList.remove('hidden');
         clearTimeout(waitTimer);
-        waitTimer = setTimeout(checkWaiting, pollDelay(3000));
+        waitTimer = setTimeout(checkWaiting, connection.delay(3000));
       }
       async function checkWaiting() {
         if (!waiting || !dialog.open || !active()) return;
+        clearTimeout(waitTimer);
         if (!document.hidden) {
           try {
             const { exchange: latest } = await api(tradeApi + '?exchange=' + encodeURIComponent(token), { signal, cache: 'no-store' });
             if (!waiting || !dialog.open) return;
+            connection.ok();
             if (latest.completed_at) {
               waiting = false;
               waitBox.replaceChildren();
@@ -4369,9 +4466,33 @@ function mountTrade(view) {
             }
           } catch (err) {
             if (err.status === 404) { waiting = false; status.textContent = 'この交換は使えなくなりました。'; return; }
+            if (responseLost(err)) connection.fail();
           }
         }
-        waitTimer = setTimeout(checkWaiting, pollDelay(3000));
+        waitTimer = setTimeout(checkWaiting, connection.delay(3000));
+      }
+      /* 「確認を依頼」の応答が届かなかったとき、送れていたかをサーバーで確かめる。
+         送れていれば待ち画面へ進め、届いていなければそのまま入力し直せるようにする。 */
+      async function recoverSentProposal(selection) {
+        try {
+          const { exchange: latest } = await api(tradeApi + '?exchange=' + encodeURIComponent(token), { signal, cache: 'no-store' });
+          if (!dialog.open || !active()) return true;
+          if (latest.completed_at) {
+            selectionArea.replaceChildren();
+            exchangeCards(selectionArea, latest);
+            appendExchangeDownloads(content, status, latest);
+            status.textContent = '交換は完了しています。';
+            return true;
+          }
+          const sent = new Map((latest.proposal?.cards || []).map(card => [Number(card.catalog_id), Number(card.quantity)]));
+          const same = latest.proposal && sent.size === selection.give.length
+            && selection.give.every(card => sent.get(card.catalog_id) === card.quantity);
+          if (same) {
+            showWaiting(latest);
+            return true;
+          }
+        } catch {}
+        return false;
       }
       const complete = tradeButton('この内容で相手に確認を依頼', async () => {
         const invalid = fields.give.find(entry => !entry.amount.checkValidity());
@@ -4401,7 +4522,13 @@ function mountTrade(view) {
             showWaiting(result.exchange);
           }
         } catch (error) {
-          status.textContent = tradeError(error);
+          if (responseLost(error)) {
+            status.textContent = '通信が途切れました。送れたかを確かめています…';
+            if (await recoverSentProposal(selection)) return;
+            status.textContent = '電波が弱く、送れませんでした。電波の良い場所で、もう一度「確認を依頼」を押してください。';
+          } else {
+            status.textContent = tradeError(error);
+          }
         } finally {
           complete.disabled = close.disabled = false;
         }
@@ -5782,7 +5909,21 @@ function mountTrade(view) {
     updateTradeActions();
     try {
       await contactSave;
-      await post(tradeApi, body);
+      try {
+        await post(tradeApi, body);
+      } catch (err) {
+        // 応答だけが届かなかったとき（または、その後の送り直しが「別の画面で変更」になったとき）は、
+        // 募集が保存できていたかをサーバーで確かめ、保存済みなら成功として続ける
+        const uncertain = responseLost(err) || (publishUncertain && err.data?.error === 'trade_changed');
+        if (!uncertain) throw err;
+        $('#trade-form-error').textContent = '通信が途切れました。保存できたかを確かめています…';
+        if (!await publishedOnServer(body)) {
+          publishUncertain = true;
+          throw err;
+        }
+        $('#trade-form-error').textContent = '';
+      }
+      publishUncertain = false;
       storageRemove(draftKey);
       if (sharedView || tradeParams.has('give') || tradeParams.has('want')) { view.navigate('trade', { replace: true }); return; }
       const updating = Boolean(board.own);
@@ -5867,6 +6008,8 @@ function mountTrade(view) {
   }
   if (messagesMode) return mountMessagesPage();
   return loadTrade().then(async loaded => {
+    // 会場で読み取りを開いたときに困らないよう、表示が落ち着いてから読み取り部品を端末に入れておく
+    if (active() && state.user) warmJsQr();
     if (!active() || !loaded || !state.user || sharedView || (!tradeParams.has('give') && !tradeParams.has('want'))) return;
     const wanted = wishes.get(Number(tradeParams.get('want')));
     if (active()) openTradeEditor(Number(tradeParams.get('give')), wanted);

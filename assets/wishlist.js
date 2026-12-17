@@ -60,11 +60,21 @@ function mountWishlist(view) {
     const totalQuantity = wishlist.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
     $('#wish-count').textContent = wishlist.length ? `${wishlist.length}種・合計${totalQuantity}枚` : '';
     if (!wishlist.length) {
+      // 空状態は「見出し（最初の p）→ 説明 → 次の一歩」の順にそろえる
       const empty = wishNode('div', '', 'empty-panel');
+      const icon = wishNode('span', '', 'empty-icon');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg>';
       empty.append(
-        wishNode('strong', '欲しい写真はまだありません'),
-        wishNode('p', photosOffline ? 'オンラインに戻ると、欲しい写真を追加できます。' : '上の検索からメンバーや衣装を探して、欲しいポーズを追加できます。'),
+        icon,
+        wishNode('p', '欲しい写真はまだありません'),
+        wishNode('p', photosOffline ? 'オンラインに戻ると、欲しい写真を追加できます。' : 'メンバー名や衣装名で探して、欲しいポーズを追加できます。'),
       );
+      if (!photosOffline) {
+        const actions = wishNode('div', '', 'empty-actions');
+        actions.append(wishButton('写真を探す', 'search', () => $('#wish-search').focus(), 'btn primary'));
+        empty.append(actions);
+      }
       list.append(empty);
     }
     for (const photo of wishlist) {
@@ -205,7 +215,7 @@ function mountWishlist(view) {
     $('#wish-search').disabled = true;
     $('#wish-count').textContent = '';
     const panel = wishNode('div', '', 'empty-panel');
-    panel.append(wishNode('strong', '欲しい写真を読み込めませんでした'), wishNode('p', friendlyError(err)));
+    panel.append(wishNode('p', '欲しい写真を読み込めませんでした'), wishNode('p', friendlyError(err)));
     const retry = wishButton('もう一度読み込む', 'rotate-cw', () => {
       loadWishlist().catch(retryErr => toast(friendlyError(retryErr), 'error'));
     });
