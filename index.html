@@ -18,7 +18,7 @@
 <link rel="preload" href="assets/fonts/zen-maru-gothic-900-subset.woff2?v=20261212-1" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/vendor/astryx-reset.css?v=20261113a">
 <link rel="stylesheet" href="assets/astryx-tokens.css?v=20261218-1">
-<link rel="stylesheet" href="assets/app.css?v=20261218-7">
+<link rel="stylesheet" href="assets/app.css?v=20261218-8">
 </head>
 <body class="photos-app gated">
 <header class="app-header hidden">
@@ -195,7 +195,8 @@
     <button type="button" class="dialog-close-x" id="pose-add-close" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     <h2 id="pose-add-title">ポーズを追加</h2>
     <p id="pose-add-label"></p>
-    <label class="field-label">枚数<input id="pose-add-quantity" type="number" inputmode="numeric" min="1" max="999" step="1" enterkeyhint="done" required></label>
+    <label class="field-label" for="pose-add-quantity">枚数</label>
+    <div class="detail-stepper pose-add-stepper"><button type="button" class="btn" data-pose-step="-1" aria-label="枚数を1枚減らす">−</button><input id="pose-add-quantity" type="number" inputmode="numeric" min="1" max="999" step="1" enterkeyhint="done" required><button type="button" class="btn" data-pose-step="1" aria-label="枚数を1枚増やす">＋</button></div>
     <div class="field-label"><span>画像（任意）</span><div class="file-picker"><label class="file-picker-btn"><input id="pose-add-file" type="file" accept="image/*"><i data-lucide="image-plus" aria-hidden="true"></i><span class="file-picker-action">画像を選ぶ</span><span class="file-picker-name">選択されていません</span></label><button type="button" class="file-picker-clear hidden" aria-label="選んだ画像を外す"><i data-lucide="x" aria-hidden="true"></i></button></div></div>
     <p class="muted" id="pose-add-draft-status" role="status"></p>
     <p id="pose-add-error" class="error" role="alert"></p>
@@ -982,6 +983,6 @@
 <script src="assets/drive.js?v=20261218-1" defer></script>
 <script src="assets/lucide-subset.js?v=20261218-1" defer></script>
 <script src="assets/uploads.js?v=20261218-3" defer></script>
-<script src="assets/app.js?v=20261218-6" defer></script>
+<script src="assets/app.js?v=20261218-7" defer></script>
 </body>
 </html>

@@ -1429,6 +1429,7 @@ button.hg-pose:active { background: var(--color-accent-soft); }
 .detail-stepper { display: grid; grid-template-columns: 48px minmax(0,1fr) 48px; gap: 8px; margin-top: 8px; }
 .detail-stepper input { text-align: center; font-weight: 700; min-width: 0; }
 .detail-stepper button { font-size: 22px; }
+.pose-add-stepper { margin-top: 0; }
 #detail-modal .qty-row { gap: clamp(3px, 2vw, 10px); }
 @media (max-width: 360px) {
   #detail-modal .qty-row :is(.qty-num,.qty-btn) { min-width: 44px; width: 44px; padding: 0; }
@@ -1475,6 +1476,13 @@ button.hg-pose:active { background: var(--color-accent-soft); }
 .wish-row[aria-busy="true"] { opacity: .72; }
 .wish-unit { color: var(--color-text-secondary); font-size: var(--fs-sub); }
 .wish-candidate:last-child { border-bottom: 0; }
+/* 検索結果は名前を上に、ポーズのボタンを1行にそろえて並べる */
+#wish-candidates .wish-candidate { flex-direction: column; align-items: stretch; gap: 8px; }
+#wish-candidates .wish-candidate > strong { font-size: var(--fs-sub); line-height: 1.45; }
+#wish-candidates .wish-candidate > .trade-want-poses { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+#wish-candidates .wish-candidate .btn { width: 100%; padding-inline: 8px; gap: 4px; }
+/* コレクションが空の間は、集計・検索・表示切り替えを出さない */
+#view-home.is-empty-collection :is(#home-stats, #home-browse, .collection-sticky, #home-matrix) { display: none; }
 .photo-draft-tools { margin-bottom: 12px; }
 .photo-draft-tools:not(:has(.btn:not(.hidden), p:not(:empty))) { display: none; }
 .photo-draft-tools :is(.btn, p) { margin-top: 0; }

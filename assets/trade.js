@@ -200,9 +200,11 @@ function mountTrade(view) {
     const error = $('#trade-form-error');
     error.textContent = text;
     const stepError = $('#trade-step-error');
-    if (stepError) stepError.textContent = tradeWizardActive && tradeWizardStep !== 4 ? text : '';
+    const inline = tradeWizardActive && tradeWizardStep !== 4;
+    if (stepError) stepError.textContent = inline ? text : '';
     if (text) {
-      toast(text, 'error');
+      // 手順の固定バーに出したときは、同じ文言のトーストで表を覆わない
+      if (!inline || !stepError) toast(text, 'error');
       if (reveal) revealFeedback(error);
     }
   }
@@ -1788,6 +1790,12 @@ function mountTrade(view) {
 
   function renderPicked(side) {
     for (const { cell, card } of choiceCells[side].values()) if (cell.isConnected) renderChoiceCell(cell, card, side);
+    // 「1種以上追加してください」は、写真を選んだ時点で消す
+    const itemsRequired = tradeError({ data: { error: 'trade_items_required' } });
+    if ((draft.give.size || draft.want.size) && $('#trade-step-error')?.textContent === itemsRequired) {
+      $('#trade-step-error').textContent = '';
+      if ($('#trade-form-error').textContent === itemsRequired) $('#trade-form-error').textContent = '';
+    }
     const list = $('#' + side + '-picked');
     list.replaceChildren();
     $('#' + side + '-count').textContent = draft[side].size ? draft[side].size + '種選択中' : '';
@@ -2049,6 +2057,12 @@ function mountTrade(view) {
     const next = Math.max(1, Math.min(4, Number(target) || 1));
     if (tradeWizardActive && !skipValidation && next > tradeWizardStep) {
       if (next > tradeWizardStep + 1 || !validateTradeEditorStep(tradeWizardStep)) return false;
+      // 譲・求の両方が空なら、欲しい写真の手順を出るときに止める（受渡しまで進んでから1へ戻さない）
+      if (next === 3 && !draft.give.size && !draft.want.size) {
+        showTradeFormError(tradeError({ data: { error: 'trade_items_required' } }), { reveal: false });
+        $('#want-query')?.focus();
+        return false;
+      }
       if (next === 4 && !draft.give.size && !draft.want.size) {
         tradeWizardStep = 1;
         updateTradeWizardUI({ focus: true });
@@ -3468,7 +3482,9 @@ function mountTrade(view) {
   const inboxEdit = { on: false, selected: new Set() };
   /** 相談の一覧（自分の募集への相談と、自分が送った相談）。メッセージ画面の最初に出す */
   function renderThreadInbox(page) {
-    const { threads } = threadCache;
+    // 「メッセージで相談」を開いただけで1通も無い会話は、一覧に並べない（相手側にも空の行が出ないように）。
+    // 開いたままの交換や未読がある会話は残す
+    const threads = threadCache.threads.filter(thread => thread.last || thread.exchange || thread.unread);
     for (const id of inboxEdit.selected) if (!threads.some(thread => thread.id === id)) inboxEdit.selected.delete(id);
     if (!threads.length) inboxEdit.on = false;
     const editing = inboxEdit.on;

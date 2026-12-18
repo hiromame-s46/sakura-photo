@@ -62,6 +62,7 @@ function mountHome(view) {
       $('#home-table').innerHTML = '';
       $('#home-grid').innerHTML = '';
       $('#home-summary').textContent = '読み込めませんでした';
+      $('#view-home').classList.remove('is-empty-collection');
       $('#home-empty').classList.add('hidden');
       $('#home-noresult').classList.add('hidden');
       showError(friendlyError(err));
@@ -241,6 +242,8 @@ function mountHome(view) {
     renderChips(completeCount, incompleteCount);
     $('#home-clear').classList.toggle('hidden', !filtering);
     $('#home-empty').classList.toggle('hidden', holdings.length > 0);
+    // 1枚も無い間は、集計・検索・表示切り替えを出さずに始め方だけを見せる
+    $('#view-home').classList.toggle('is-empty-collection', holdings.length === 0);
     $('#home-noresult').classList.toggle('hidden', !(holdings.length > 0 && list.length === 0));
     return { list, groups: listGroups };
   }
@@ -354,6 +357,12 @@ function mountHome(view) {
     poseDraftTimer = setTimeout(savePoseDraft, 700);
   };
   poseForm.addEventListener('input', queuePoseDraft);
+  // 枚数は −／＋ でも変えられる（1〜999）
+  poseForm.querySelectorAll('[data-pose-step]').forEach(button => button.addEventListener('click', () => {
+    const input = $('#pose-add-quantity');
+    input.value = String(Math.min(999, Math.max(1, (input.valueAsNumber || 1) + Number(button.dataset.poseStep))));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }));
   poseFile.addEventListener('change', () => { poseRestoredFile = null; queuePoseDraft(); });
   function openCatalogPose(member, kind, pose) {
     if (photosOffline || poseDialog.open) return;
