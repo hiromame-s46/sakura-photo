@@ -46,7 +46,8 @@ try {
             if ($error->getMessage() !== 'drive_required') throw $error;
             json_out(['configured' => true, 'connected' => false]);
         }
-        json_out(['configured' => true, 'connected' => true]);
+        $backup = (int)(json_decode((string)@file_get_contents(drive_backup_state_path($uid)), true)['at'] ?? 0);
+        json_out(['configured' => true, 'connected' => true, 'backup_at' => $backup ?: null]);
     }
 
     if ($action === 'image' && $_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -113,14 +114,19 @@ try {
         json_out(['ok' => true]);
     }
 
-    json_post(8192);
+    $body = json_post(8192);
+    if ($action === 'backup') {
+        require __DIR__ . '/drive-backup.php';
+        json_out(drive_backup($uid, ($body['force'] ?? false) === true));
+    }
     if ($action === 'start') {
         require __DIR__ . '/drive-oauth.php';
         json_out(['url' => drive_begin_oauth($uid)]);
     }
     if ($action === 'disconnect') {
-        drive_with_lock($uid, static function (string $file): void {
+        drive_with_lock($uid, static function (string $file) use ($uid): void {
             if (is_file($file) && !unlink($file)) throw new PhotoDriveError('drive_unavailable', 503);
+            drive_forget_backup($uid);
         });
         json_out(['connected' => false]);
     }

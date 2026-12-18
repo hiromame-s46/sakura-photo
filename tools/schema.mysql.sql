@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS holdings (
   catalog_id     INT NOT NULL,
   quantity       INT NOT NULL DEFAULT 1,
   vault_image_id VARCHAR(64) NULL,
+  acquired_on    DATE NULL,
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_holdings_user (user_id)

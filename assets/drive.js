@@ -18,17 +18,73 @@ function setPhotoDriveConnected(connected) {
 }
 
 let driveStatusKnown = false;
+let driveBackupAt = null;
 function photoDriveStatus() {
   const node = $('#st-drive-state');
   if (node) node.textContent = driveStatusKnown ? (hasPhotoDrive() ? '接続済み' : '未接続') : '確認中…';
   const button = $('#st-drive-disconnect');
   if (button) button.classList.toggle('hidden', !hasPhotoDrive());
+  const backup = $('#st-backup');
+  if (backup) backup.classList.toggle('hidden', !hasPhotoDrive());
+  $('#st-backup-note')?.classList.toggle('hidden', !hasPhotoDrive());
+  const backupState = $('#st-backup-state');
+  if (backupState) backupState.textContent = driveBackupAt ? formatBackupTime(driveBackupAt) : '未作成';
+}
+
+function formatBackupTime(at) {
+  const date = new Date(at * 1000);
+  if (Number.isNaN(date.getTime())) return '未作成';
+  const today = new Date();
+  const time = date.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  if (date.toDateString() === today.toDateString()) return '今日 ' + time;
+  return date.toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' }) + ' ' + time;
+}
+
+/* 所持枚数の自動バックアップ（Google Drive の 櫻フォト/所持枚数 に CSV を保存）。
+   連携済みの利用者だけ、起動時と所持枚数を変えた後に少し待って依頼する。
+   同じ内容は保存せず、間隔もサーバーが決める（retry_after 秒後にもう一度だけ依頼）。
+   失敗しても使い勝手には関わらないため、知らせずに次の機会を待つ。 */
+let driveBackupTimer = 0;
+let driveBackupRunning = false;
+let driveBackupAgain = false;
+function schedulePhotoBackup(delay = 20000) {
+  if (!hasPhotoDrive()) return;
+  clearTimeout(driveBackupTimer);
+  driveBackupTimer = setTimeout(() => { runPhotoBackup().catch(() => {}); }, Math.max(1000, delay));
+}
+async function runPhotoBackup(force = false) {
+  if (!hasPhotoDrive()) return { status: 'not_connected' };
+  if (driveBackupRunning && !force) { driveBackupAgain = true; return { status: 'busy' }; }
+  const uid = state.user?.id;
+  driveBackupRunning = true;
+  try {
+    // post()/api() はキャッシュを捨てるため、ここでは直接送る（一覧を取り直させない）
+    const result = await fetchApi(driveEndpoint + 'backup', {
+      method: 'POST', body: JSON.stringify({ force }), timeout: 60000,
+    });
+    if (uid !== state.user?.id) return result;
+    if (result.at) { driveBackupAt = result.at; photoDriveStatus(); }
+    if (result.status === 'pending' && result.retry_after > 0 && !force) {
+      schedulePhotoBackup(result.retry_after * 1000 + 2000);
+    }
+    return result;
+  } catch (err) {
+    if (err?.data?.error === 'drive_required' && uid === state.user?.id) setPhotoDriveConnected(false);
+    throw err;
+  } finally {
+    driveBackupRunning = false;
+    if (driveBackupAgain) { driveBackupAgain = false; schedulePhotoBackup(); }
+  }
 }
 
 async function getPhotoDriveStatus() {
   const uid = state.user?.id;
   const status = await api(driveEndpoint + 'status', { signal: AbortSignal.timeout(16000) });
-  if (uid === state.user?.id && hasPhotoDrive() !== status.connected) setPhotoDriveConnected(status.connected);
+  if (uid === state.user?.id) {
+    driveBackupAt = status.backup_at || null;
+    if (hasPhotoDrive() !== status.connected) setPhotoDriveConnected(status.connected);
+    else photoDriveStatus();
+  }
   return status;
 }
 
@@ -177,6 +233,7 @@ async function initPhotoDrive(canPrompt) {
     if (hasPhotoDrive() !== connected) setPhotoDriveConnected(connected);
     else photoDriveStatus();
     // 接続案内は、画像保存が必要な場面か設定画面からだけ出す。
+    if (connected) schedulePhotoBackup(8000);
   } catch {
     const node = $('#st-drive-state');
     if (node && uid === state.user?.id) node.textContent = '確認できません';
@@ -192,6 +249,8 @@ async function disconnectPhotoDrive() {
   const uid = state.user?.id;
   await post(driveEndpoint + 'disconnect', {});
   if (uid !== state.user?.id) return;
+  driveBackupAt = null;
+  clearTimeout(driveBackupTimer);
   setPhotoDriveConnected(false);
   try { sessionStorage.setItem('pv_drive_dismissed_' + state.user.id, '1'); } catch {}
 }

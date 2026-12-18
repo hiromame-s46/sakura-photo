@@ -18,7 +18,7 @@
 <link rel="preload" href="assets/fonts/zen-maru-gothic-900-subset.woff2?v=20261212-1" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/vendor/astryx-reset.css?v=20261113a">
 <link rel="stylesheet" href="assets/astryx-tokens.css?v=20261218-1">
-<link rel="stylesheet" href="assets/app.css?v=20261218-8">
+<link rel="stylesheet" href="assets/app.css?v=20261218-9">
 </head>
 <body class="photos-app gated">
 <header class="app-header hidden">
@@ -159,6 +159,10 @@
       <button class="qty-num" id="dq-num" type="button" aria-label="所持枚数 1枚、枚数を入力">1</button>
       <button class="qty-btn" id="dq-plus" type="button" aria-label="所持枚数を1枚増やす">＋</button>
     </div>
+    <label class="detail-date-row" for="detail-acquired">
+      <span>取得日</span>
+      <input id="detail-acquired" type="date" min="2000-01-01">
+    </label>
     <section id="detail-transfer">
       <p id="detail-transfer-state" role="status"></p>
       <button type="button" class="btn primary block" id="detail-trade" aria-expanded="false" aria-controls="detail-transfer-form">
@@ -724,6 +728,12 @@
           <span class="st-row-val" id="st-drive-state">確認中…</span>
           <i data-lucide="chevron-right"></i>
         </button>
+        <button class="st-row st-tap hidden" id="st-backup" type="button" aria-describedby="st-backup-note">
+          <span class="st-row-label">所持枚数のバックアップ</span>
+          <span class="st-row-val" id="st-backup-state">未作成</span>
+          <i data-lucide="cloud-upload"></i>
+        </button>
+        <p class="st-note muted hidden" id="st-backup-note">Google Driveの「櫻フォト/所持枚数」に、所持枚数をCSVで自動保存します（最新10件）。タップするとすぐ保存します。</p>
         <button class="st-row st-tap st-danger hidden" id="st-drive-disconnect" type="button">
           <span class="st-row-label">Google Driveとの接続を解除</span>
           <i data-lucide="unlink"></i>
@@ -978,11 +988,11 @@
     status.replaceChildren('櫻フォトを読み込めませんでした。', retry);
   }, true);
 </script>
-<script src="assets/core.js?v=20261218-2" defer></script>
+<script src="assets/core.js?v=20261218-3" defer></script>
 <script src="assets/continuity.js?v=20261212-5" defer></script>
-<script src="assets/drive.js?v=20261218-1" defer></script>
+<script src="assets/drive.js?v=20261218-2" defer></script>
 <script src="assets/lucide-subset.js?v=20261218-1" defer></script>
 <script src="assets/uploads.js?v=20261218-3" defer></script>
-<script src="assets/app.js?v=20261218-7" defer></script>
+<script src="assets/app.js?v=20261218-8" defer></script>
 </body>
 </html>

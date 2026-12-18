@@ -1037,8 +1037,51 @@ function mountHome(view) {
     $('#dq-num').textContent = total;
     $('#dq-num').setAttribute('aria-label', '所持枚数 ' + total + '枚、枚数を入力');
     $('#detail-qty-label').textContent = '所持枚数';
+    renderAcquired(d);
     renderTransfer(d);
   }
+  /* 取得日（このポーズを最初に手に入れた日）。同じポーズに複数行あるときは一番早い日を出す。 */
+  function localYmd(date = new Date()) {
+    const p = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+  }
+  function renderAcquired(d) {
+    const input = $('#detail-acquired');
+    const dates = d.holdings.map(row => row.acquired_on).filter(Boolean).sort();
+    input.value = dates[0] || '';
+    input.max = localYmd();
+    input.disabled = photosOffline || acquiredSaving;
+  }
+  let acquiredSaving = false;
+  $('#detail-acquired').addEventListener('change', async event => {
+    const input = event.currentTarget;
+    const detail = collection.detail;
+    if (!detail?.holding || acquiredSaving) return;
+    const date = input.value;
+    const previous = detail.holdings.map(row => row.acquired_on).filter(Boolean).sort()[0] || '';
+    if (!date || date === previous) { input.value = previous; return; }
+    if (date > localYmd()) { input.value = previous; toast('今日より後の日付は選べません', 'error'); return; }
+    acquiredSaving = true;
+    input.disabled = true;
+    try {
+      const catalogId = detail.holding.catalog_id;
+      // カタログの写真は同じ写真の行をまとめて、手入力の写真は行ごとに更新する
+      const targets = catalogId ? [{ catalog_id: catalogId }] : detail.holdings.map(row => ({ id: row.id }));
+      for (const target of targets) {
+        await api('api/holdings.php', { method: 'POST', body: JSON.stringify({ action: 'acquired', date, ...target }) });
+      }
+      const ids = new Set(detail.holdings.map(row => row.id));
+      for (const row of collection.holdings) if (ids.has(row.id) || (catalogId && row.catalog_id === catalogId)) row.acquired_on = date;
+      for (const row of detail.holdings) row.acquired_on = date;
+      if (active()) toast('取得日を更新しました', 'success');
+    } catch (err) {
+      if (collection.detail === detail) input.value = previous;
+      toast(err.data?.error === 'invalid_acquired_date' ? '2000年以降、今日までの日付を選んでください' : friendlyError(err), 'error');
+    } finally {
+      acquiredSaving = false;
+      if (collection.detail === detail) renderAcquired(detail);
+    }
+  });
   function renderDetailThumbs() {
     const d = collection.detail;
     if (!d) return;

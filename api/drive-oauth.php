@@ -54,5 +54,6 @@ function drive_finish_oauth(int $uid): void {
     }
     drive_with_lock($uid, static function (string $file) use ($uid, $config, $tokens): void {
         drive_store_connection($file, $uid, $config, drive_apply_tokens([], $tokens));
+        drive_forget_backup($uid);
     });
 }

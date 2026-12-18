@@ -74,7 +74,7 @@ function drive_store_connection(string $file, int $uid, array $config, array $da
 }
 
 /** Calls only fixed Google API hosts. Limit upstream responses, including downloaded media. */
-function drive_http(string $url, array $headers = [], ?string $body = null, int $limit = 131072): array {
+function drive_http(string $url, array $headers = [], ?string $body = null, int $limit = 131072, ?string $method = null): array {
     $curl = curl_init($url);
     $result = '';
     curl_setopt_array($curl, [
@@ -89,6 +89,7 @@ function drive_http(string $url, array $headers = [], ?string $body = null, int 
         },
     ]);
     if ($body !== null) curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body]);
+    if ($method !== null) curl_setopt($curl, CURLOPT_CUSTOMREQUEST, $method);
     $ok = curl_exec($curl);
     $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     if ($ok === false || $status >= 500 || $status === 429) throw new PhotoDriveError('drive_unavailable', 503);
@@ -139,15 +140,26 @@ function drive_connection(int $uid, ?string $expiredToken = null): array {
     });
 }
 
-function drive_request(int $uid, string $url, array $headers = [], ?string $body = null, int $limit = 131072): array {
+function drive_request(int $uid, string $url, array $headers = [], ?string $body = null, int $limit = 131072, ?string $method = null): array {
     $token = drive_connection($uid)['access'];
-    [$status, $raw] = drive_http($url, ['Authorization: Bearer ' . $token, ...$headers], $body, $limit);
+    [$status, $raw] = drive_http($url, ['Authorization: Bearer ' . $token, ...$headers], $body, $limit, $method);
     if ($status === 401) {
         $token = drive_connection($uid, $token)['access'];
-        [$status, $raw] = drive_http($url, ['Authorization: Bearer ' . $token, ...$headers], $body, $limit);
+        [$status, $raw] = drive_http($url, ['Authorization: Bearer ' . $token, ...$headers], $body, $limit, $method);
     }
     if ($status === 401) throw new PhotoDriveError('drive_required', 403);
     return [$status, $raw];
+}
+
+/** 所持枚数バックアップの記録（最後に保存した内容のハッシュ・日時・ファイル名）。秘密情報は含まない */
+function drive_backup_state_path(int $uid): string {
+    return app_root() . '/.data/drive/' . $uid . '.backup.json';
+}
+
+/** 接続し直したら（別のアカウントかもしれないので）次の機会に必ず保存し直す */
+function drive_forget_backup(int $uid): void {
+    $file = drive_backup_state_path($uid);
+    if (is_file($file)) @unlink($file);
 }
 
 function drive_file_id(mixed $id): bool {

@@ -267,6 +267,64 @@ function ensure_photo_suspensions(PDO $pdo): void {
     )');
 }
 
+/** 日本時間の今日（YYYY-MM-DD）。取得日の既定値 */
+function holding_today(): string {
+    return (new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo')))->format('Y-m-d');
+}
+
+/**
+ * 所持記録の「取得日」列（acquired_on, YYYY-MM-DD）を用意する。
+ * 既存の行は記録された日時（holdings は created_at、手入力は updated_at）の日本時間の日付で埋める。
+ * MySQL では ALTER が進行中のトランザクションを確定させてしまうため、トランザクション中は行わない
+ * （一覧の読み込みなど、書き込みより前の要求で用意される）。
+ */
+function ensure_holding_dates(PDO $pdo): void {
+    static $ready = [];
+    $key = spl_object_id($pdo);
+    if (isset($ready[$key])) return;
+    $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    if ($mysql && $pdo->inTransaction()) return;
+    $sources = ['holdings' => ['created_at', 'id'], 'personal_holdings' => ['updated_at', 'id']];
+    foreach ($sources as $table => [$stamp, $idColumn]) {
+        try {
+            $columns = $mysql
+                ? $pdo->query("SHOW COLUMNS FROM $table")->fetchAll(PDO::FETCH_COLUMN)
+                : $pdo->query("PRAGMA table_info($table)")->fetchAll(PDO::FETCH_COLUMN, 1);
+        } catch (PDOException $error) {
+            continue; // 手入力の表がまだ無い環境
+        }
+        if (!$columns || in_array('acquired_on', $columns, true)) continue;
+        try {
+            $pdo->exec("ALTER TABLE $table ADD COLUMN acquired_on " . ($mysql ? 'DATE NULL' : 'TEXT'));
+        } catch (PDOException $error) {
+            if ($error->getCode() !== '42S21' && !str_contains($error->getMessage(), 'duplicate column name')) throw $error;
+            continue; // 別の要求が先に追加した（埋めるのもそちらが行う）
+        }
+        // SQLite の CURRENT_TIMESTAMP は UTC、MySQL はサーバーの時刻帯で記録されている
+        $source = new DateTimeZone($mysql ? date_default_timezone_get() : 'UTC');
+        $tokyo = new DateTimeZone('Asia/Tokyo');
+        $rows = $pdo->query("SELECT user_id, $idColumn AS row_id, $stamp AS stamp FROM $table WHERE acquired_on IS NULL")->fetchAll();
+        $update = $pdo->prepare("UPDATE $table SET acquired_on = ? WHERE user_id = ? AND $idColumn = ?");
+        $own = !$pdo->inTransaction();
+        if ($own) $pdo->beginTransaction();
+        foreach ($rows as $row) {
+            try { $date = (new DateTimeImmutable((string)$row['stamp'], $source))->setTimezone($tokyo)->format('Y-m-d'); }
+            catch (Exception $error) { $date = holding_today(); }
+            $update->execute([$date, $row['user_id'], $row['row_id']]);
+        }
+        if ($own) $pdo->commit();
+    }
+    $ready[$key] = true;
+}
+
+/** 取得日の入力（YYYY-MM-DD または YYYY/M/D）。未来の日付と 2000 年より前は受け付けない */
+function holding_date(mixed $value): ?string {
+    if (!is_string($value) || !preg_match('#^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$#D', trim($value), $m)) return null;
+    if (!checkdate((int)$m[2], (int)$m[3], (int)$m[1])) return null;
+    $date = sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3]);
+    return $date >= '2000-01-01' && $date <= holding_today() ? $date : null;
+}
+
 require_once __DIR__ . '/photo-access.php';
 
 function current_user_id(): ?int {

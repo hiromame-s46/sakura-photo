@@ -5,12 +5,15 @@
  * POST /api/holdings.php {action:"add", items:[{catalog_id, quantity, drive_file_id?}]}
  * POST /api/holdings.php {action:"update", id, quantity}   … quantity=0 で削除
  * POST /api/holdings.php {action:"delete", id}
+ * GET  /api/holdings.php?action=csv                         … 書き出し用 CSV（取得日つき）
+ * POST /api/holdings.php {action:"acquired", catalog_id | id, date} … 取得日を変更
  */
 declare(strict_types=1);
 require __DIR__ . '/bootstrap.php';
 require __DIR__ . '/drive-lib.php';
 require __DIR__ . '/holdings-write.php';
 require_once __DIR__ . '/personal-holdings.php';
+require_once __DIR__ . '/holdings-csv.php';
 $uid = require_user_id();
 if (isset($_SERVER['HTTP_X_PHOTOS_ACCOUNT']) && $_SERVER['HTTP_X_PHOTOS_ACCOUNT'] !== (string)$uid) {
     json_out(['error' => 'account_changed'], 409);
@@ -21,26 +24,7 @@ $b = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { $b = json_post(6 * 1024 * 1024); $action = $b['action'] ?? $action; }
 
 if ($action === 'list') {
-    // カタログは共有 MySQL 側にあるため、所持行（SQLite）とカタログ詳細を分けて取得し PHP で結合する
-    $s = $pdo->prepare('SELECT id, catalog_id, quantity, vault_image_id FROM holdings WHERE user_id = :u');
-    $s->execute([':u' => $uid]);
-    $rows = $s->fetchAll();
-    $details = catalog_details(array_column($rows, 'catalog_id'));
-    $holdings = [];
-    foreach ($rows as $row) {
-        $detail = $details[(int)$row['catalog_id']] ?? null;
-        if ($detail === null) continue; // 旧 JOIN と同じく、カタログに無い行は出さない
-        $holdings[] = [
-            'id' => (int)$row['id'], 'catalog_id' => (int)$row['catalog_id'],
-            'quantity' => (int)$row['quantity'], 'vault_image_id' => $row['vault_image_id'],
-            'member_name' => $detail['member_name'], 'kind_name' => $detail['kind_name'], 'pose' => $detail['pose'],
-            '_sort' => [(int)$detail['member_id'], (int)$detail['kind_id'], (int)$row['catalog_id']],
-        ];
-    }
-    usort($holdings, fn($a, $b) => $a['_sort'] <=> $b['_sort']);
-    foreach ($holdings as &$h) unset($h['_sort']);
-    unset($h);
-    $holdings = array_merge($holdings, array_map('public_personal_holding', personal_holdings($pdo, $uid)));
+    $holdings = collection_list($pdo, $uid);
     foreach ($holdings as &$holding) {
         $ref = (string)$holding['vault_image_id'];
         $holding['drive_file_id'] = str_starts_with($ref, 'drive:') ? substr($ref, 6) : null;
@@ -48,6 +32,11 @@ if ($action === 'list') {
     }
     unset($holding);
     json_out_revalidate(['holdings' => $holdings]);
+}
+
+if ($action === 'csv') {
+    $holdings = collection_list($pdo, $uid);
+    json_out(['csv' => collection_csv($holdings), 'count' => count($holdings)]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') json_out(['error' => 'method_not_allowed'], 405);
@@ -250,7 +239,6 @@ if ($action === 'add') {
 }
 
 if ($action === 'restore_preview' || $action === 'restore') {
-    require __DIR__ . '/holdings-csv.php';
     $photos = read_collection_backup($pdo, $b['csv'] ?? null);
     if ($action === 'restore_preview') {
         [, $plan] = collection_restore_plan($pdo, $uid, $photos);
@@ -263,10 +251,42 @@ if ($action === 'restore_preview' || $action === 'restore') {
     apply_collection_items($pdo, $uid, $items);
     foreach ($personal as $photo) {
         $id = vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex(random_bytes(16)), 4));
-        insert_personal_holding($pdo, $uid, $id, $photo, $photo['quantity'], null);
+        insert_personal_holding($pdo, $uid, $id, $photo, $photo['quantity'], null, false, $photo['acquired_on'] ?? null);
+    }
+    // CSV の取得日が今の記録より前なら、その日に合わせる（すでに持っていた写真も含む）
+    $earlier = $pdo->prepare('UPDATE holdings SET acquired_on = ? WHERE user_id = ? AND catalog_id = ? AND (acquired_on IS NULL OR acquired_on > ?)');
+    foreach ($photos as $cid => $photo) {
+        if (empty($photo['personal']) && !empty($photo['acquired_on'])) {
+            $earlier->execute([$photo['acquired_on'], $uid, $cid, $photo['acquired_on']]);
+        }
     }
     $pdo->commit();
     json_out($plan);
+}
+
+if ($action === 'acquired') {
+    $date = holding_date($b['date'] ?? null);
+    if ($date === null) json_out(['error' => 'invalid_acquired_date'], 400);
+    ensure_holding_dates($pdo);
+    $pdo->beginTransaction();
+    lock_collection($pdo, $uid);
+    if (array_key_exists('catalog_id', $b) && $b['catalog_id'] !== null) {
+        // カタログの写真は、同じ写真の行（画像ごとの行を含む）をまとめて同じ取得日にする
+        [$table, $column, $key] = ['holdings', 'catalog_id', collection_int($b['catalog_id'], 1, 2147483647)];
+    } else {
+        [$table, $key] = mutable_holding($b['id'] ?? null);
+        $column = 'id';
+    }
+    // MySQL の rowCount は値が変わらない行を数えないため、有無は SELECT で確かめる
+    $exists = $pdo->prepare("SELECT 1 FROM $table WHERE user_id = ? AND $column = ? LIMIT 1");
+    $exists->execute([$uid, $key]);
+    if (!$exists->fetchColumn()) {
+        $pdo->rollBack();
+        json_out(['error' => 'not_found'], 404);
+    }
+    $pdo->prepare("UPDATE $table SET acquired_on = ? WHERE user_id = ? AND $column = ?")->execute([$date, $uid, $key]);
+    $pdo->commit();
+    json_out(['ok' => true, 'acquired_on' => $date]);
 }
 
 if ($action === 'update_pose') {

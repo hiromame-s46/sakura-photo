@@ -5,14 +5,9 @@ function mountSettings(view) {
 
   /* 設定ページ（作り直し版） */
 
-  function csvCell(v) {
-    const raw = String(v ?? '');
-    const s = /^[=+@\-\r\n\t＝＋＠－]/u.test(raw) ? "'" + raw : raw;
-    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  }
-  function ymd(d = new Date()) {
+  function backupStamp(d = new Date()) {
     const p = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+    return `${p(d.getFullYear() % 100)}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
   }
 
   function renderOfflineSetting() {
@@ -72,6 +67,24 @@ function mountSettings(view) {
     if (hasPhotoDrive()) toast('Google Driveに接続済みです。');
     else showPhotoDrivePrompt();
   });
+  $('#st-backup').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    if (!hasPhotoDrive()) { showPhotoDrivePrompt(); return; }
+    button.disabled = true;
+    try {
+      const result = await runPhotoBackup(true);
+      const message = {
+        saved: 'Google Driveの「櫻フォト/所持枚数」に保存しました',
+        unchanged: '最新の所持枚数は保存済みです',
+        empty: '保存できる所持記録がまだありません',
+        busy: '保存中です。少し待ってからご確認ください',
+      }[result.status] || (result.status === 'pending'
+        ? `少し前に保存したばかりです。${Math.ceil(result.retry_after / 60)}分ほど後に自動で保存します`
+        : 'Google Driveに接続してからお試しください');
+      toast(message, result.status === 'saved' || result.status === 'unchanged' ? 'success' : undefined);
+    } catch (err) { toast(friendlyError(err), 'error'); }
+    finally { button.disabled = false; }
+  });
   $('#st-drive-disconnect').addEventListener('click', async event => {
     const button = event.currentTarget;
     if (!await confirmDialog('Google Driveとの接続を解除しますか？保存済みの写真はGoogle Driveに残ります。', { okLabel: '接続を解除' })) return;
@@ -86,21 +99,17 @@ function mountSettings(view) {
     const btn = $('#st-export');
     setBtnLoading(btn, true);
     try {
-      const d = await api('api/holdings.php?action=list');
-      const holdings = d.holdings || [];
-      if (!holdings.length) {
+      // Drive のバックアップと同じ形式（取得日を含む）をサーバーで作る
+      const { csv, count } = await fetchApi('api/holdings.php?action=csv', { cache: 'no-store' });
+      if (!count) {
         toast('書き出せる所持記録がありません。写真を登録してからお試しください。', 'error');
         return;
       }
-      const includesPersonal = holdings.some(holding => holding.personal);
-      const rows = [['メンバー', '種別', 'ポーズ', '枚数', ...(includesPersonal ? ['登録区分'] : [])]];
-      for (const h of holdings) rows.push([h.member_name, h.kind_name, h.pose, String(h.quantity), ...(includesPersonal ? [h.personal ? '手入力' : 'カタログ'] : [])]);
-      const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `sakura-photo-holdings-${ymd()}.csv`;
+      a.download = `所持枚数_${backupStamp()}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();

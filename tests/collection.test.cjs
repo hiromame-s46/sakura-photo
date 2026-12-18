@@ -195,6 +195,43 @@ test('collection retries, CSV restore, and trade link access', async () => {
     assert.equal((await change({ action: 'restore', csv })).data.quantity, 0);
     assert.deepEqual((await list()).map(item => Number(item.quantity)), [3, 4]);
 
+    // 取得日: 登録した日（日本時間）が入り、写真ごとに変えられ、CSV にも含まれる
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date());
+    assert.deepEqual((await list()).map(item => item.acquired_on), [today, today]);
+    const acquired = await change({ action: 'acquired', catalog_id: 1, date: '2025/4/9' });
+    assert.deepEqual([acquired.status, acquired.data.acquired_on], [200, '2025-04-09']);
+    assert.equal((await change({ action: 'acquired', catalog_id: 1, date: '2999-01-01' })).data.error, 'invalid_acquired_date');
+    assert.equal((await change({ action: 'acquired', catalog_id: 1, date: '2025-02-30' })).status, 400);
+    assert.equal((await change({ action: 'acquired', catalog_id: 3, date: '2025-01-01' })).status, 404);
+    assert.equal((await request('holdings', { cookie: otherSession, query: 'action=csv' })).status, 200);
+    const exported = (await request('holdings', { cookie, query: 'action=csv' })).data;
+    assert.equal(exported.count, 2);
+    assert.equal(exported.csv, '﻿メンバー,種別,ポーズ,枚数,登録区分,取得日\r\n'
+      + '検証メンバー,検証衣装,ヨリ,3,カタログ,2025-04-09\r\n検証メンバー,検証衣装,チュウ,4,カタログ,' + today + '\r\n');
+    // 書き出した CSV はそのまま復元でき、取得日が早い日に合わさる（空欄は今の記録のまま）
+    assert.equal((await change({ action: 'restore', csv: exported.csv })).data.quantity, 0);
+    const dated = 'メンバー,種別,ポーズ,枚数,登録区分,取得日\n検証メンバー,検証衣装,ヨリ,2,カタログ,2024/2/1\n'
+      + '検証メンバー,検証衣装,ヨリ,1,カタログ,2024-05-01\n検証メンバー,検証衣装,チュウ,4,カタログ,\n';
+    assert.equal((await change({ action: 'restore', csv: dated })).data.quantity, 0);
+    assert.deepEqual((await list()).map(item => item.acquired_on), ['2024-02-01', today]);
+    const badDate = await change({ action: 'restore_preview', csv: 'メンバー,種別,ポーズ,枚数,登録区分,取得日\n検証メンバー,検証衣装,ヨリ,1,カタログ,昨日\n' });
+    assert.deepEqual([badDate.status, badDate.data.error], [400, 'invalid_collection_csv']);
+    // Drive 未設定の環境では、自動バックアップは何もせずに知らせるだけ
+    assert.deepEqual((await request('drive', { cookie, query: 'action=backup', body: {} })).data, { status: 'not_configured' });
+    assert.equal((await request('drive', { query: 'action=backup', body: {} })).status, 401);
+    setup(['-r', `
+      require $argv[1] . '/api/bootstrap.php';
+      require $argv[1] . '/api/drive-lib.php';
+      require $argv[1] . '/api/drive-backup.php';
+      // 日本時間の日時で名前を付け、新しい順に10個を残す
+      if (drive_backup_name(1797579720) !== '所持枚数_261218_1642.csv') exit(1);
+      $files = [];
+      for ($i = 1; $i <= 12; $i++) $files[] = ['id' => 'file' . str_repeat('x', 20) . $i, 'createdTime' => sprintf('2026-12-%02dT00:00:00Z', $i)];
+      shuffle($files);
+      if (drive_backup_expired($files) !== ['file' . str_repeat('x', 20) . '2', 'file' . str_repeat('x', 20) . '1']) exit(2);
+      if (drive_backup_expired(array_slice($files, 0, 10)) !== []) exit(3);
+    `, photos]);
+
     assert.equal((await request('wishlist')).status, 401);
     const wish = await request('wishlist', { cookie, body: { catalog_id: 3, quantity: 2 } });
     assert.equal(wish.status, 200);

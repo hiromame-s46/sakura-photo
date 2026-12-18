@@ -1110,7 +1110,9 @@ function mountTrade(view) {
     const nameLine = tradeElement('div', '', 'trade-post-name');
     nameLine.append(tradeElement('h3', listing.alias));
     if (listing.contact) {
-      const xLink = tradeElement('a', '𝕏', 'trade-x-link');
+      const xLink = tradeElement('a', '', 'trade-x-link');
+      // 文字の 𝕏 は端末の字形で大きさや太さが揃わないため、ロゴ形の図で出す
+      xLink.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.36 5.77L17.75 3Zm-1.08 16.17h1.7L7.4 4.74H5.57l11.1 14.43Z"/></svg>';
       xLink.href = 'https://x.com/' + listing.contact;
       xLink.target = '_blank';
       xLink.rel = 'noopener';

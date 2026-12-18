@@ -95,9 +95,12 @@ function collection_items(PDO $pdo, $input): array {
 }
 
 function apply_collection_items(PDO $pdo, int $uid, array $items, array $driveRefs = []): void {
+    ensure_holding_dates($pdo);
+    $today = holding_today();
     $findNull = $pdo->prepare('SELECT id FROM holdings WHERE user_id = ? AND catalog_id = ? AND vault_image_id IS NULL ORDER BY id LIMIT 1');
     $findImg = $pdo->prepare('SELECT id, vault_image_id FROM holdings WHERE user_id = ? AND catalog_id = ? AND vault_image_id IS NOT NULL ORDER BY id');
-    $insert = $pdo->prepare('INSERT INTO holdings (user_id, catalog_id, quantity, vault_image_id) VALUES (?, ?, ?, ?)');
+    // 新しい行の取得日は、復元で日付が分かっていればその日、ほかは今日
+    $insert = $pdo->prepare('INSERT INTO holdings (user_id, catalog_id, quantity, vault_image_id, acquired_on) VALUES (?, ?, ?, ?, ?)');
     $increment = $pdo->prepare('UPDATE holdings SET quantity = quantity + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?');
     $withImage = array_filter($items, static fn($item) => isset($item['drive_file_id']));
     $labelsById = $withImage ? catalog_details(array_column($withImage, 'catalog_id')) : [];
@@ -141,6 +144,6 @@ function apply_collection_items(PDO $pdo, int $uid, array $items, array $driveRe
                 continue;
             }
         }
-        $insert->execute([$uid, $cid, $item['quantity'], $file === null ? null : $driveRefs[$file]]);
+        $insert->execute([$uid, $cid, $item['quantity'], $file === null ? null : $driveRefs[$file], $item['acquired_on'] ?? $today]);
     }
 }

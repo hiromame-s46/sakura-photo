@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS personal_holdings (
     pose VARCHAR(32) NOT NULL,
     quantity INTEGER NOT NULL,
     vault_image_id VARCHAR(64),
+    acquired_on VARCHAR(10),
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, id)
 );

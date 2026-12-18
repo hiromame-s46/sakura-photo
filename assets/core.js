@@ -228,7 +228,10 @@ async function api(path, opts = {}) {
     apiCacheGeneration++;
     apiCache.clear();
     try {
-      return await fetchApi(path, opts);
+      const data = await fetchApi(path, opts);
+      // 所持枚数が変わりうる書き込みの後は、Drive のバックアップを少し待って依頼する
+      if (/^api\/(holdings|trade)\.php/.test(path)) window.schedulePhotoBackup?.(20000);
+      return data;
     } finally {
       apiCacheGeneration++;
       apiCache.clear();

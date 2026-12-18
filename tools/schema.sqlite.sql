@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS holdings (
   catalog_id     INTEGER NOT NULL, -- 正本は共有MySQLのカタログ。ローカルのcatalogは古くなるため外部キーにしない
   quantity       INTEGER NOT NULL DEFAULT 1,
   vault_image_id TEXT,
+  acquired_on    TEXT, -- 取得日（日本時間 YYYY-MM-DD）。初めて登録した日。利用者が変更できる
   created_at     TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );

@@ -25,7 +25,8 @@ function personal_table_missing(PDOException $error): bool {
 
 function personal_holdings(PDO $pdo, int $uid): array {
     try {
-        $stmt = $pdo->prepare('SELECT id, member_name, kind_name, pose, quantity, vault_image_id
+        ensure_holding_dates($pdo);
+        $stmt = $pdo->prepare('SELECT id, member_name, kind_name, pose, quantity, vault_image_id, acquired_on
             FROM personal_holdings WHERE user_id = ? ORDER BY member_name, kind_name, pose, id');
         $stmt->execute([$uid]);
         return $stmt->fetchAll();
@@ -89,8 +90,9 @@ function personal_pose_image(PDO $pdo, int $uid, array $labels): ?array {
     }
 }
 
-function insert_personal_holding(PDO $pdo, int $uid, string $id, array $labels, int $qty, ?string $image, bool $imagePending = false): void {
+function insert_personal_holding(PDO $pdo, int $uid, string $id, array $labels, int $qty, ?string $image, bool $imagePending = false, ?string $acquiredOn = null): void {
     try {
+        ensure_holding_dates($pdo);
         $existing = $image === null && !$imagePending ? null : personal_pose_image($pdo, $uid, $labels);
         if ($existing) {
             $stmt = $pdo->prepare('UPDATE personal_holdings SET quantity = quantity + ?, updated_at = CURRENT_TIMESTAMP
@@ -99,9 +101,9 @@ function insert_personal_holding(PDO $pdo, int $uid, string $id, array $labels, 
             return;
         }
         if ($image !== null && catalog_pose_has_image($pdo, $uid, $labels)) $image = null;
-        $stmt = $pdo->prepare('INSERT INTO personal_holdings (user_id, id, member_name, kind_name, pose, quantity, vault_image_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?)');
-        $stmt->execute([$uid, $id, $labels['member_name'], $labels['kind_name'], $labels['pose'], $qty, $image]);
+        $stmt = $pdo->prepare('INSERT INTO personal_holdings (user_id, id, member_name, kind_name, pose, quantity, vault_image_id, acquired_on)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        $stmt->execute([$uid, $id, $labels['member_name'], $labels['kind_name'], $labels['pose'], $qty, $image, $acquiredOn ?? holding_today()]);
     } catch (PDOException $error) {
         if (!personal_table_missing($error)) throw $error;
         if ($pdo->inTransaction()) $pdo->rollBack();

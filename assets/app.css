@@ -1361,10 +1361,11 @@ button.hg-pose:active { background: var(--color-accent-soft); }
   border-radius: 0; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .matrix-cell small { font-size: var(--fs-caption); }
-.matrix-cell.is-missing { color: var(--color-text-accent); font-size: var(--fs-sub); }
+/* 未所持は控えめな灰色で、所持している枚数が先に目に入るようにする */
+.matrix-cell.is-missing { color: var(--color-text-secondary); font-size: var(--fs-sub); font-weight: 400; }
 .matrix-cell:focus-visible { outline-offset: -3px; }
 @media (hover: hover) { .matrix-cell:hover { background: var(--fill); } }
-.matrix-na { color: var(--color-text-secondary); }
+.matrix-na { color: var(--color-text-tertiary); }
 .matrix-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 600px) {
   .pose-matrix { font-size: var(--fs-caption); }
@@ -1437,6 +1438,11 @@ button.hg-pose:active { background: var(--color-accent-soft); }
 /* 枚数調整: 親指で押しやすい大きさにし、操作ボタンは幅をそろえて並べる */
 #detail-modal .qty-row { margin-top: 14px; padding: 10px 12px 10px 16px; border-radius: var(--photo-panel-radius); background: var(--fill); }
 #detail-modal .qty-row > span:first-child { font-weight: 600; }
+/* 取得日: 枚数の下に控えめに置く（タップで日付を選ぶ） */
+#detail-modal .detail-date-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 0; padding: 6px 12px 6px 16px; border-radius: var(--photo-panel-radius); background: var(--fill); color: var(--color-text-primary); font-size: var(--fs-body); font-weight: 600; }
+.detail-date-row > span { flex: none; white-space: nowrap; }
+.detail-date-row input { flex: 0 1 190px; min-width: 0; width: auto; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--color-background-card); color: var(--color-text-primary); font: inherit; font-weight: 500; font-variant-numeric: tabular-nums; box-shadow: var(--shadow-low); }
+.detail-date-row input:disabled { opacity: .6; }
 #detail-modal .qty-btn { width: 56px; height: 56px; min-height: 56px; font-size: 28px; font-weight: 500; background: var(--color-background-card); box-shadow: var(--shadow-low); }
 #detail-modal .qty-btn:active { transform: scale(.94); }
 #detail-modal .qty-num { min-width: 56px; min-height: 56px; font-size: 30px; font-weight: 700; }
@@ -2057,12 +2063,14 @@ dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--s
 .trade-card-heading { position: relative; display: grid; gap: 4px; justify-content: stretch; }
 .trade-post-name { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; min-width: 0; padding-right: 48px; }
 .trade-card h3 { font-size: 1rem; font-weight: 800; margin: 0; }
+/* 押せる範囲は 44px のまま、図だけを名前のすぐ右に寄せる（左右の余白を負の余白で打ち消す） */
 .trade-x-link {
   align-self: center; display: inline-flex; align-items: center; justify-content: center;
-  min-width: 44px; min-height: 44px; margin-block: -12px;
-  border-radius: var(--radius-full); color: var(--color-text-primary);
-  font-size: 1.2rem; font-weight: 700; text-decoration: none;
+  min-width: 44px; min-height: 44px; margin-block: -12px; margin-inline: -14px -15px;
+  border-radius: var(--radius-full); color: var(--color-text-secondary); text-decoration: none;
 }
+.trade-x-link svg { width: 14px; height: 14px; }
+@media (hover: hover) { .trade-x-link:hover { color: var(--color-text-primary); } }
 /* 補足は色のチップにせず、点で区切った1行の文字にする */
 .trade-card-meta, .trade-actions, .trade-want-poses { display: flex; gap: var(--spacing-2); flex-wrap: wrap; align-items: center; }
 .trade-card-meta { gap: 2px 0; font-size: var(--fs-footnote); color: var(--color-text-secondary); }
