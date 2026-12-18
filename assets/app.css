@@ -1223,6 +1223,8 @@ button.collection-stat[aria-pressed="true"] strong { color: inherit; }
 }
 .hg-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .hg-thumb .ph { font-size: var(--fs-caption); color: var(--color-text-secondary); text-align: center; line-height: 1.3; padding: 4px; }
+/* 写真が無い間は名前を繰り返さず、頭文字だけを大きく置く */
+.hg-thumb .ph-initial { font-size: var(--fs-title3); font-weight: 700; color: var(--color-text-tertiary); letter-spacing: .02em; }
 .hg-names { flex: 1; min-width: 0; }
 .hg-names a { color: inherit; text-decoration: none; position: relative; display: block; }
 .hg-names a::after { content: ""; position: absolute; inset: -10px 0; }
@@ -1384,13 +1386,9 @@ button.hg-pose:active { background: var(--color-accent-soft); }
   cursor: pointer; text-decoration: none;
 }
 .ax-backlink .lucide { width: 16px; height: 16px; }
-/* 追加画面の「画像の保存状況」は脇の小さなピルとして右上に寄せる（主役の見出しより前に目立たせない） */
-#view-add > .ax-backlink[href^="settings"] {
-  display: flex; width: fit-content; min-height: 36px; margin: 0 0 0 auto; padding: 4px 12px;
-  border-radius: var(--radius-full); background: var(--fill);
-  color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 700;
-}
-#view-add > .ax-backlink[href^="settings"] + * { margin-top: var(--spacing-2); }
+/* 追加画面の「画像の保存状況」は、ほかの追加方法の下に控えめな文字リンクとして置く */
+.add-text-link.add-uploads-link { gap: 6px; margin-top: -12px; color: var(--color-text-secondary); }
+.add-uploads-link .lucide { width: 16px; height: 16px; }
 
 /* ============ 15. 画面: 詳細モーダル ============ */
 #detail-modal .modal-body { padding-top: 44px; }
@@ -1443,7 +1441,7 @@ button.hg-pose:active { background: var(--color-accent-soft); }
 #detail-modal .qty-num { min-width: 56px; min-height: 56px; font-size: 30px; font-weight: 700; }
 #detail-modal .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; justify-content: stretch; margin-top: 12px; }
 #detail-modal .actions > .btn { width: 100%; padding-inline: 8px; }
-#detail-modal .actions > #detail-add-copy { grid-column: 1 / -1; }
+#detail-modal .actions > :is(#detail-add-copy, #detail-attach, #detail-connect, #btn-delete-holding) { grid-column: 1 / -1; }
 #detail-modal #btn-delete-holding { color: var(--color-text-error); }
 #detail-modal #btn-delete-holding:has(+ .hidden) { grid-column: 1 / -1; }
 .photo-resolve section { display: grid; gap: 8px; margin: 14px 0; padding: 14px; background: var(--fill); border-radius: var(--photo-panel-radius); min-width: 0; grid-template-columns: minmax(0,1fr); }
@@ -1959,8 +1957,8 @@ dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--s
   border-radius: var(--radius-full); background: var(--color-accent); color: transparent; font-size: 0;
 }
 @media (max-width: 599px) {
-  .trade-wishlist-link { width: 44px; height: 44px; min-width: 44px; padding: 0; }
-  .trade-wishlist-link span { display: none; }
+  .collection-heading-actions .trade-wishlist-link { width: auto; min-height: 44px; padding-inline: 14px; gap: 6px; font-size: var(--fs-sub); }
+  .collection-heading-actions .trade-wishlist-link span { display: inline; }
   .trade-board-tools { gap: 6px; }
 }
 @media (max-width: 360px) {
@@ -2221,6 +2219,10 @@ dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--s
 /* 編集フォーム */
 .trade-results, #trade-editor, .trade-fields { display: grid; gap: var(--spacing-4); }
 #trade-editor > .section-heading { margin: 0; }
+#view-trade.trade-composing > .page-heading { display: none; }
+#view-trade.trade-composing #trade-editor-title { font-size: var(--fs-title1); font-weight: 800; line-height: 1.21; margin-top: var(--spacing-2); }
+#trade-editor > .trade-hint { margin: 4px 0 0; }
+#trade-editor > .trade-editor-hint { margin-bottom: 12px; }
 #trade-editor { padding-bottom: 12px; }
 #trade-editor :is(input, select, textarea, h3) { scroll-margin-top: 78px; }
 #trade-editor .surface-panel { min-width: 0; margin-block: 0; }
@@ -2261,6 +2263,11 @@ dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--s
     background: var(--bar-material); backdrop-filter: var(--bar-blur); -webkit-backdrop-filter: var(--bar-blur);
   }
   #trade-editor.is-mobile-wizard .trade-columns { grid-template-columns: minmax(0, 1fr); }
+  /* 固定バーは手順のチップだけにして、本文の見える高さを確保する（文言は読み上げ用に残す） */
+  #trade-editor.is-mobile-wizard .trade-create-progress-track { display: none; }
+  #trade-editor.is-mobile-wizard .trade-create-step-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
   #trade-editor.is-mobile-wizard :is(#give-title, #want-title, #trade-contact-heading)::before { display: none; }
   #trade-editor.is-mobile-wizard :is(input, select, textarea, h3) { scroll-margin-top: 132px; }
   #trade-editor.is-mobile-wizard #trade-contact-heading { scroll-margin-top: 132px; }
@@ -2327,6 +2334,8 @@ dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--s
 .trade-give-tools .check-control { margin: 0; }
 .trade-give-tools .btn { min-height: 44px; font-size: var(--fs-sub); }
 .trade-give-tools + .field-label { margin-top: var(--spacing-3); }
+.trade-give-hint { margin: 6px 0 0; font-size: var(--fs-footnote); }
+.trade-give-hint + .field-label { margin-top: var(--spacing-4); }
 .trade-picked-table:not(:empty) { margin: 12px 0; }
 .trade-owned-note { color: var(--color-text-secondary); font-size: var(--fs-caption); white-space: nowrap; }
 .trade-picked-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 48px; }

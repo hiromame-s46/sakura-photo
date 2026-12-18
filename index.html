@@ -18,7 +18,7 @@
 <link rel="preload" href="assets/fonts/zen-maru-gothic-900-subset.woff2?v=20261212-1" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/vendor/astryx-reset.css?v=20261113a">
 <link rel="stylesheet" href="assets/astryx-tokens.css?v=20261218-1">
-<link rel="stylesheet" href="assets/app.css?v=20261218-5">
+<link rel="stylesheet" href="assets/app.css?v=20261218-6">
 </head>
 <body class="photos-app gated">
 <header class="app-header hidden">
@@ -95,7 +95,7 @@
     <div class="collection-results-bar">
       <p class="summary collection-summary" id="home-summary" role="status"></p>
       <div class="view-toggle" id="home-view-toggle" role="group" aria-label="表示形式">
-        <button id="view-btn-table" type="button"><i data-lucide="table"></i>一覧</button>
+        <button id="view-btn-table" type="button"><i data-lucide="table"></i>リスト</button>
         <button id="view-btn-grid" type="button"><i data-lucide="layout-grid"></i>グリッド</button>
         <button id="view-btn-matrix" type="button"><i data-lucide="grid-3x3" aria-hidden="true"></i>所持表</button>
       </div>
@@ -228,7 +228,6 @@
 <template id="page-add">
 <main>
 <section id="view-add">
-    <a class="ax-backlink" href="settings?uploads=1"><i data-lucide="cloud-upload"></i>画像の保存状況</a>
     <div id="add-resume-banner" class="add-resume-banner hidden" role="region" aria-label="下書きから再開">
       <div class="add-resume-text">
         <strong>下書きがあります</strong>
@@ -284,6 +283,7 @@
           <button class="dash-panel add-more-item" id="add-from-text" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h6"/></svg><strong>テキスト・ファイル</strong><span>一覧やCSVからまとめて追加</span></button>
         </div>
         <a class="add-text-link" id="add-personal-link" href="add?mode=personal">カタログにない写真を手入力で登録</a>
+        <a class="add-text-link add-uploads-link" href="settings?uploads=1"><i data-lucide="cloud-upload" aria-hidden="true"></i>画像の保存状況を見る</a>
         <div class="add-personal-draft hidden" id="add-personal-draft" role="status">
           <span>カタログにない写真の下書きがあります</span>
           <a class="btn" href="add?mode=personal"><i data-lucide="arrow-right" aria-hidden="true"></i>続ける</a>
@@ -562,7 +562,7 @@
   <form id="trade-editor" class="hidden">
     <div class="section-heading"><h2 id="trade-editor-title">募集を作る</h2><button class="btn" id="trade-cancel" type="button">募集一覧に戻る</button></div>
     <p id="trade-draft-status" class="muted trade-hint" role="status"></p>
-    <p class="muted trade-hint">譲る写真・欲しい写真は、どちらか片方だけでも募集できます。</p>
+    <p class="muted trade-hint trade-editor-hint">譲る写真・欲しい写真は、どちらか片方だけでも募集できます。</p>
     <div class="trade-create-progress" id="trade-create-progress">
       <nav class="trade-create-steps" aria-label="募集作成の手順">
         <button class="trade-create-step" type="button" data-trade-step-go="1"><span class="trade-create-step-num">1</span><span>譲る</span></button>
@@ -608,7 +608,7 @@
       <section class="surface-panel" aria-labelledby="give-title" data-trade-step-panel="1">
         <h3 id="give-title">譲れる写真 <span id="give-count" class="muted trade-picked-count"></span></h3>
         <div class="trade-give-tools"><label class="check-control"><input type="checkbox" id="give-duplicates" checked> ダブりから選ぶ</label><button class="btn" id="give-add-duplicates" type="button">表示中のダブりを一括追加</button></div>
-        <p class="muted trade-hint">1枚だけの写真も譲る場合は「ダブりから選ぶ」をオフにしてください。</p>
+        <p class="muted trade-hint trade-give-hint">「ダブりから選ぶ」をオフにすると、1枚しかない写真も選べます。</p>
         <label class="field-label">所持写真を検索<input type="search" id="give-query" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
         <div class="trade-picker" id="give-options"></div>
         <div id="give-picked" class="trade-picked-table"></div>
@@ -982,6 +982,6 @@
 <script src="assets/drive.js?v=20261218-1" defer></script>
 <script src="assets/lucide-subset.js?v=20261218-1" defer></script>
 <script src="assets/uploads.js?v=20261218-3" defer></script>
-<script src="assets/app.js?v=20261218-4" defer></script>
+<script src="assets/app.js?v=20261218-5" defer></script>
 </body>
 </html>

@@ -2128,6 +2128,7 @@ function mountTrade(view) {
     $('#trade-compose').classList.add('hidden');
     setTradePanelHidden(true);
     $('#trade-editor').classList.remove('hidden');
+    $('#view-trade').classList.add('trade-composing');
     $('.trade-wishlist-link').classList.add('hidden');
     updateTradeWizardUI();
     $('#trade-editor-title').tabIndex = -1;
@@ -2154,6 +2155,7 @@ function mountTrade(view) {
     });
   }
   function hideTradeEditor() {
+    $('#view-trade').classList.remove('trade-composing');
     $('.trade-wishlist-link').classList.remove('hidden');
     view.setActions(null);
     $('#trade-compose').classList.remove('hidden');
@@ -3572,7 +3574,7 @@ function mountTrade(view) {
       inboxStart.append(icon, lead, tradeElement('p', '気になる募集カードの「メッセージで相談」から、相手と話し始められます。'), actions);
     }
     const parts = [heading, inboxStart, list];
-    if (!editing && threadCache.loaded) {
+    if (!editing && threadCache.loaded && threadCache.deleted.length) {
       const recent = tradeElement('details', '', 'msg-recent');
       recent.open = page.querySelector('.msg-recent')?.open || false;
       const entries = threadCache.deleted;
@@ -3779,8 +3781,8 @@ function mountTrade(view) {
       button.addEventListener('click', () => { dialog.close(); run(); });
       list.append(button);
     };
-    if (state.user && !sharedView) option('写真を選んで交換', '募集不要。所持リストやカタログから選んでQRを作ります', () => startQuickExchange(), 'images');
-    option('QRで交換', '自分のQRコードを相手に読み取ってもらいます', startQrExchange, 'qr-code');
+    if (state.user && !sharedView) option('写真を選んで交換', '募集なしで、渡す・受け取る写真をその場で選んでQRを作ります', () => startQuickExchange(), 'images');
+    option('QRで交換', state.user && !sharedView ? '公開中の募集や交換予定の内容で、自分のQRコードを出します' : '自分のQRコードを相手に読み取ってもらいます', startQrExchange, 'qr-code');
     option('QRコードを読み取る', '相手のQRコードをカメラで読み取ります', openQrScanner, 'camera');
     if (state.user && !sharedView && canChat) option('コードで交換', '相手のQRに表示された8桁の番号を入力します', chooseCodeRole, 'key-round');
     if (state.user && !sharedView) option('手動で反映', '相手が櫻フォトを使っていないときに、自分の所持だけに反映します', startManualExchange, 'check');

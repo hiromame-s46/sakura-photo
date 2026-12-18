@@ -13,11 +13,11 @@ const appRoutes = {
    offline-worker.js の routeWarmAssets（軽い画面だけ）とそろえること。 */
 const photoScanScript = 'assets/photo-scan.js?v=20261217-2';
 const routeScripts = {
-  home: ['assets/home.js?v=20261218-2'],
+  home: ['assets/home.js?v=20261218-3'],
   wishlist: ['assets/wishlist.js?v=20261218-1'],
   add: [photoScanScript, 'assets/trade-import.js?v=20261216-9', 'assets/add.js?v=20261218-2'],
   // QR の読み取り部品（jsQR、約250KB）は、カメラで読み取るときだけ ensureJsQr() で読む
-  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/chat-crypto.js?v=20261214-14', 'assets/trade.js?v=20261218-3'],
+  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/chat-crypto.js?v=20261214-14', 'assets/trade.js?v=20261218-4'],
   settings: ['assets/settings.js?v=20261217-1'],
 };
 routeScripts.messages = routeScripts.trade;

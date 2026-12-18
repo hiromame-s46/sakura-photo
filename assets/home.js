@@ -516,6 +516,10 @@ function mountHome(view) {
     wrap.innerHTML = groups.map(hgroupHtml).join('');
     loadRefThumbs(wrap);
   }
+  /** 写真が無い間の目印。メンバーは姓の1文字。衣装・シリーズは似た名前が並ぶので文字を出さない */
+  function directoryInitial(title) {
+    return browse === 'member' ? [...String(title).trim()][0] || '' : '';
+  }
   function renderDirectory(groups) {
     const outer = new Map();
     for (const g of groups) {
@@ -532,7 +536,7 @@ function mountHome(view) {
     for (const row of rows) {
       const item = document.createElement('li');
       item.innerHTML = `<a class="collection-directory-link" href="${esc(browseHref(browse, row.title))}">
-        <span class="hg-thumb" aria-hidden="true"><span class="ph">${esc(row.title)}</span></span>
+        <span class="hg-thumb" aria-hidden="true"><span class="ph ph-initial">${esc(directoryInitial(row.title))}</span></span>
         <span class="collection-directory-name"><strong>${esc(row.title)}</strong><small>${row.sets} ${browse === 'member' ? '種類' : '人'} · ${row.total} 枚</small></span>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
       </a>`;
