@@ -1959,6 +1959,9 @@ dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--s
 @media (max-width: 599px) {
   .collection-heading-actions .trade-wishlist-link { width: auto; min-height: 44px; padding-inline: 14px; gap: 6px; font-size: var(--fs-sub); }
   .collection-heading-actions .trade-wishlist-link span { display: inline; }
+  /* 募集の詳細では「募集一覧へ」と並ぶので、ハートだけに戻す */
+  #trade-detail-back:not(.hidden) ~ .collection-heading-actions .trade-wishlist-link { width: 44px; padding: 0; }
+  #trade-detail-back:not(.hidden) ~ .collection-heading-actions .trade-wishlist-link span { display: none; }
   .trade-board-tools { gap: 6px; }
 }
 @media (max-width: 360px) {
@@ -2169,6 +2172,24 @@ dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--s
 .trade-matrix :is(th, td) { padding: 8px 4px; border-bottom: 1px solid var(--color-border); text-align: center; }
 .trade-matrix th:first-child { width: 40%; min-width: 0; text-align: start; overflow-wrap: break-word; line-height: 1.45; }
 .trade-matrix th:not(:first-child) { white-space: nowrap; }
+@media (max-width: 599px) {
+  /* ポーズ列は数字か小さな写真だけなので固定幅にし、残りの幅を衣装名に回す */
+  .trade-matrix-fit th:first-child { width: auto; }
+  .trade-matrix-fit thead th:not(:first-child) { width: 46px; }
+  #trade-editor .trade-matrix-fit thead th:not(:first-child) { width: 48px; }
+  #trade-editor .trade-matrix-fit td { padding-inline: 2px; }
+  /* 募集カードの譲・求の印は表の見出しの角に重ね、表をカードの幅いっぱいに使う
+     （表でない中身や :has 非対応の端末では、印を上に置く） */
+  .trade-card-side { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  .trade-card .trade-card-side > h4 { grid-row: auto; }
+  .trade-card-side > :not(h4) { grid-column: 1; }
+  .trade-card .trade-card-side:has(> h4 + .trade-matrix-wrap) > h4 {
+    grid-row: 1; z-index: 1; align-self: start; justify-self: start; margin: 3px 0 0 4px;
+  }
+  .trade-card .trade-card-side:has(> h4 + .trade-matrix-wrap) > .trade-matrix-wrap { grid-row: 1; }
+  .trade-card .trade-card-side:has(> h4 + .trade-matrix-wrap) > .trade-matrix-wrap thead th:first-child { color: transparent; }
+  .trade-card .trade-matrix-fit tbody :is(th, td) { padding-block: 4px; }
+}
 .trade-matrix thead th { background: var(--color-background-body); font-weight: 600; }
 .trade-matrix small { display: block; font-weight: normal; }
 .trade-matrix .trade-matrix-member {

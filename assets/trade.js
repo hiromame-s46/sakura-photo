@@ -1493,7 +1493,8 @@ function mountTrade(view) {
     poses.sort((a, b) => (order.includes(a) ? order.indexOf(a) : order.length) -
       (order.includes(b) ? order.indexOf(b) : order.length) || a.localeCompare(b, 'ja'));
     const wrap = tradeElement('div', '', 'trade-matrix-wrap');
-    const table = tradeElement('table', '', 'trade-matrix');
+    // ポーズが4列までなら、ポーズ列を固定幅にして残りを衣装名（メンバー名）に回す（狭い画面で折り返さないように）
+    const table = tradeElement('table', '', poses.length <= 4 ? 'trade-matrix trade-matrix-fit' : 'trade-matrix');
     table.setAttribute('aria-label', label);
     const head = table.createTHead().insertRow();
     for (const title of ['衣装', ...poses]) {
@@ -1541,7 +1542,8 @@ function mountTrade(view) {
       members.get(card.member_name).set(card.pose, card);
     }
     const wrap = tradeElement('div', '', 'trade-matrix-wrap');
-    const table = tradeElement('table', '', 'trade-matrix');
+    // ポーズが4列までなら、ポーズ列を固定幅にして残りを衣装名（メンバー名）に回す（狭い画面で折り返さないように）
+    const table = tradeElement('table', '', poses.length <= 4 ? 'trade-matrix trade-matrix-fit' : 'trade-matrix');
     table.setAttribute('aria-label', label);
     const head = table.createTHead().insertRow();
     for (const title of ['メンバー', ...poses]) {
