@@ -22,14 +22,31 @@ function admin_query(string $sql, array $params = []): PDOStatement {
     return $stmt;
 }
 
+/** アカウントID・ログインID・表示名（開発用のローカル DB には表示名が無い） */
+function admin_account_columns(): array {
+    return account_mode()
+        ? [satellite_security_db(), 'SELECT id, username, display_name FROM buddies_account']
+        : [db(), 'SELECT id, username, NULL AS display_name FROM users'];
+}
+
 function admin_account(int $id, string $username = ''): ?array {
-    $shared = account_mode();
-    $pdo = $shared ? satellite_security_db() : db();
-    $table = $shared ? 'buddies_account' : 'users';
+    [$pdo, $select] = admin_account_columns();
     $field = $id ? 'id' : 'username';
-    $query = $pdo->prepare("SELECT id, username FROM $table WHERE $field = ? LIMIT 1");
+    $query = $pdo->prepare("$select WHERE $field = ? LIMIT 1");
     $query->execute([$id ?: $username]);
     return $query->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+
+/** 一覧に出すアカウントをまとめて引く（id => [username, display_name]） */
+function admin_accounts(array $ids): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn($id) => $id > 0)));
+    if (!$ids) return [];
+    [$pdo, $select] = admin_account_columns();
+    $query = $pdo->prepare("$select WHERE id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')');
+    $query->execute($ids);
+    $accounts = [];
+    foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) $accounts[(int)$row['id']] = $row;
+    return $accounts;
 }
 
 // Match each report to its last decision. The two existing inboxes keep their original keys.
@@ -102,7 +119,7 @@ function admin_apply(int $actor, array $input): void {
             } elseif ($op === 'restore') {
                 $ban = photo_active_ban($uid);
                 if (!$ban) throw new DomainException('すでに停止期間が終了しています。');
-                admin_query("UPDATE photo_appeals SET decision='accept', reply='利用停止を解除しました。', reviewed_at=? WHERE case_id=? AND decision IS NULL", [time(),$ban['case_id']]);
+                admin_query("UPDATE photo_appeals SET decision='accept', reply='利用制限を解除しました。', reviewed_at=? WHERE case_id=? AND decision IS NULL", [time(),$ban['case_id']]);
                 if (!admin_query('DELETE FROM photo_suspensions WHERE user_id = ? AND case_id=?', [$uid,$ban['case_id']])->rowCount()) throw new DomainException('すでに解除されています。');
             } elseif ($op === 'notice') {
                 $notice = admin_public_text($input,'notice');

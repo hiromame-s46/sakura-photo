@@ -306,7 +306,7 @@ function friendlyError(err) {
   const code = (err && err.data && err.data.error) || (err && err.message) || '';
   const status = err && err.status;
   if (code === 'image_changed') return '比較後に登録画像が変更されました。画像と枚数は更新していません。';
-  if (code === 'photos_suspended') return '櫻フォトの利用が停止されています。詳しくはサイトのお問い合わせフォームをご利用ください。';
+  if (code === 'photos_suspended') return '櫻フォトの利用が制限されています。詳しい内容は「利用状況」のページで確認できます。';
   if (code === 'chat_key_unavailable') return '暗号鍵を読み込めません。時間をおいてお試しください。';
   if (code === 'chat_too_long') return 'メッセージが長すぎます。内容を分けて送ってください。';
   if (code === 'chat_update_required') return '最新版に更新するため、櫻フォトを開き直してください。';
@@ -352,12 +352,27 @@ function toast(msg, type) {
   t.setAttribute('role', type === 'error' ? 'alert' : 'status');
   if (sameMsg) requestAnimationFrame(() => { t.textContent = msg; });
   else t.textContent = msg;
-  t.classList.remove('hidden', 'error', 'success');
+  clearTimeout(t._h); clearTimeout(t._out);
+  // 表示中に次が来たら、出し直しのアニメーションでかわったことを見せる
+  const replacing = !t.classList.contains('hidden') && !t.classList.contains('is-leaving');
+  t.classList.remove('hidden', 'error', 'success', 'is-leaving');
+  if (replacing) { t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; }
   if (type) t.classList.add(type);
   // 長い文ほど読む時間が要るので、文字数に応じて表示を延ばす（上限あり）。
   const base = type === 'error' ? 5200 : 3200;
   const ms = Math.min(base + Math.max(0, String(msg).length - 20) * 90, type === 'error' ? 10000 : 7000);
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms);
+  t._h = setTimeout(() => hideToast(t), ms);
+  if (!t._tap) {
+    t._tap = true;
+    t.addEventListener('click', () => hideToast(t));
+  }
+}
+/** 静かに沈めてから隠す（アニメーションを切っている環境でも必ず隠れるよう時間で区切る） */
+function hideToast(t) {
+  if (t.classList.contains('hidden') || t.classList.contains('is-leaving')) return;
+  clearTimeout(t._h);
+  t.classList.add('is-leaving');
+  t._out = setTimeout(() => t.classList.add('hidden'), 200);
 }
 /* 起動後に捕まえられなかった失敗を無言にしない。個別に処理された失敗は
    ここへ来ないので、来たものは操作が途中で止まった可能性が高い。
@@ -463,7 +478,7 @@ function confirmDialog(message, opts = {}) {
     dialog.append(msg, actions);
     if (opts.rememberLabel) {
       const label = document.createElement('label');
-      label.className = 'check-control';
+      label.className = 'check-round';
       const check = document.createElement('input');
       check.type = 'checkbox';
       label.append(check, document.createTextNode(opts.rememberLabel));

@@ -37,6 +37,19 @@ $page = max(1, min(100000, (int)($_GET['page'] ?? 1)));
 $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
 function h($value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function stamp($value): string { return date('Y/m/d H:i', (int)$value); }
+/** 一覧に出すアカウント（表示名・ログインID・アカウントID）。先に admin_accounts() で $people を用意しておく */
+$people = [];
+function who($id, bool $link = true): string {
+    global $people;
+    $id = (int)$id;
+    if (!$id) return '未確定';
+    $account = $people[$id] ?? null;
+    $name = trim((string)($account['display_name'] ?? ''));
+    $text = '<span class="who">'.($name !== '' ? '<strong>'.h($name).'</strong>' : '')
+        .($account ? '<span>@'.h($account['username']).'</span>' : '<span>不明なアカウント</span>')
+        .'<span>#'.$id.'</span></span>';
+    return $link ? '<a class="who-link" href="?tab=users&amp;uid='.$id.'">'.$text.'</a>' : $text;
+}
 function url_for(array $changes): string {
     return 'admin.php?' . http_build_query($changes + array_intersect_key($_GET, array_flip(['tab','q','sort','page','done','uid'])));
 }
@@ -88,7 +101,7 @@ $offset = ($page - 1) * 20;
 <html lang="ja"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?=h($tabs[$tab])?> | 櫻フォト管理</title>
-<link rel="stylesheet" href="assets/admin.css?v=20261214-2">
+<link rel="stylesheet" href="assets/admin.css?v=20261218-1">
 </head><body>
 <header><div class="bar"><strong>櫻フォト　管理</strong><a href="./">アプリに戻る ↗</a></div>
 <nav><?php foreach ($tabs as $key=>$title): ?>
@@ -127,7 +140,9 @@ if (isset($flow['counts'][$selected])):
     $photo=$flow['details'][$selected]??[];
 ?>
 <h2 id="offers">募集中　<?=h($photo ? $photo['member_name'].' ・ '.$photo['kind_name'].' ・ '.$photo['pose'] : '#'.$selected)?></h2>
-<?php foreach (admin_query('SELECT user_id,token,payload FROM trade_listings WHERE live_date IS NULL OR live_date >= ? ORDER BY updated_at DESC',[date('Y-m-d')]) as $listing):
+<?php $offers=admin_query('SELECT user_id,token,payload FROM trade_listings WHERE live_date IS NULL OR live_date >= ? ORDER BY updated_at DESC',[date('Y-m-d')])->fetchAll();
+$people=admin_accounts(array_column($offers,'user_id'));
+foreach ($offers as $listing):
     $data=json_decode($listing['payload'],true);
     if (!empty($data['paused'])) continue;
     foreach (['give'=>'譲','want'=>'求'] as $side=>$label):
@@ -136,19 +151,19 @@ if (isset($flow['counts'][$selected])):
 ?>
 <article class="bar"><strong><?=$label?>　<?=(int)$quantity?>枚　<?=h($data['alias']??'')?></strong>
 <a href="trade?listing=<?=rawurlencode($listing['token'])?>" target="_blank" rel="noopener">募集を確認 ↗</a>
-<a href="?tab=users&amp;uid=<?=(int)$listing['user_id']?>">#<?=(int)$listing['user_id']?> の管理</a></article>
+<?=who($listing['user_id'])?></article>
 <?php endforeach; endforeach; endif ?>
 <?php elseif ($tab === 'reports'):
 $done = !empty($_GET['done']);
 $rows = admin_query('SELECT r.*, decision.reason AS memo'.$inbox." WHERE COALESCE(decision.operation,'') ".($done?'=':'<>')." 'resolve' ORDER BY r.created_at DESC, r.report_key LIMIT 21 OFFSET $offset")->fetchAll();
+$people = admin_accounts([...array_column($rows,'reporter_id'), ...array_column($rows,'reported_id')]);
 ?>
 <div class="bar"><a href="?tab=reports" <?=$done?'':'aria-current="page"'?>>未対応（<?=$open?>）</a><a href="?tab=reports&amp;done=1" <?=$done?'aria-current="page"':''?>>対応済み</a></div>
 <?php if (!$rows): ?><p>通報はありません。</p><?php endif ?>
 <?php foreach (array_slice($rows,0,20) as $r): ?>
 <article><div class="bar"><strong><?=h(['thread'=>'チャット','exchange'=>'QR交換','listing'=>'募集'][$r['kind']]??'通報')?></strong><time><?=stamp($r['created_at'])?></time></div>
-<p>通報者 #<?=h($r['reporter_id'])?> → 対象
-<?php if ($r['reported_id']): ?><a href="?tab=users&amp;uid=<?=(int)$r['reported_id']?>">#<?=(int)$r['reported_id']?> の詳細・利用停止</a><?php else: ?>未確定<?php endif ?>
-　·　通知メール<?= $r['mail_sent']?'送信済み':'未送信'?></p>
+<p class="people">通報者 <?=who($r['reporter_id'])?> → 対象 <?=who($r['reported_id'])?></p>
+<p>通知メール<?= $r['mail_sent']?'送信済み':'未送信'?></p>
 <blockquote><?=h($r['reason'])?></blockquote>
 <small>対象ID　<?=h($r['target'])?></small>
 <?php if ($r['kind']==='listing'): ?><a href="trade?listing=<?=rawurlencode($r['target'])?>" target="_blank" rel="noopener">募集を確認 ↗</a><?php endif ?>
@@ -187,11 +202,12 @@ $available=!$row['used_by'] && !$row['revoked_at'] && (int)$row['expires_at']>ti
 <?php elseif ($tab === 'appeals'):
 $done=!empty($_GET['done']);
 $rows=admin_query('SELECT * FROM photo_appeals WHERE decision IS '.($done?'NOT ':'')."NULL ORDER BY submitted_at DESC,case_id LIMIT 21 OFFSET $offset")->fetchAll();
+$people=admin_accounts(array_column($rows,'user_id'));
 ?>
 <div class="bar"><a href="?tab=appeals" <?=$done?'':'aria-current="page"'?>>未審査（<?=$pending?>）</a><a href="?tab=appeals&amp;done=1" <?=$done?'aria-current="page"':''?>>審査済み・期間終了</a></div>
 <?php if (!$rows): ?><p>異議申し立てはありません。</p><?php endif ?>
 <?php foreach(array_slice($rows,0,20) as $a): ?>
-<article><div class="bar"><a href="?tab=users&amp;uid=<?=(int)$a['user_id']?>">ユーザー #<?=(int)$a['user_id']?></a><time><?=stamp($a['submitted_at'])?> 受付</time></div>
+<article><div class="bar"><?=who($a['user_id'])?><time><?=stamp($a['submitted_at'])?> 受付</time></div>
 <p>停止期間　<?=$a['expires_at']?stamp($a['expires_at']).' まで':'永久停止'?></p>
 <p>本人への停止理由</p><blockquote><?=h($a['notice']?:'未登録')?></blockquote>
 <p>異議申し立て</p><blockquote><?=h($a['message'])?></blockquote>
@@ -214,8 +230,8 @@ $id = max(0,(int)($_GET['uid']??0));
 $account = $id || $q!=='' ? admin_account($id,$q) : null;
 ?>
 <form class="filters"><input type="hidden" name="tab" value="users">
-<input type="number" min="1" name="uid" aria-label="ユーザーID" placeholder="ID" value="<?=$id?:''?>">
-<input name="q" aria-label="ユーザー名" placeholder="またはユーザー名（完全一致）" value="<?=h($q)?>"><button>検索</button></form>
+<input type="number" min="1" name="uid" aria-label="アカウントID" placeholder="アカウントID" value="<?=$id?:''?>">
+<input name="q" aria-label="ログインID" placeholder="またはログインID（完全一致）" value="<?=h($q)?>"><button>検索</button></form>
 <?php if ($account):
 $uid=(int)$account['id'];
 $ban=photo_active_ban($uid);
@@ -223,7 +239,12 @@ $listing=admin_query('SELECT * FROM trade_listings WHERE user_id=?',[$uid])->fet
 $payload=json_decode($listing['payload']??'{}',true);
 $version=(int)admin_query('SELECT MAX(id) FROM photo_admin_log WHERE user_id=? AND report_key IS NULL',[$uid])->fetchColumn();
 ?>
-<article><h2>#<?=$uid?>　<?=h($account['username'])?></h2>
+<article><h2><?=h(trim((string)($account['display_name']??''))!==''?$account['display_name']:$account['username'])?></h2>
+<dl class="ids">
+<div><dt>表示名</dt><dd><?=h(trim((string)($account['display_name']??''))!==''?$account['display_name']:'未設定')?></dd></div>
+<div><dt>ログインID</dt><dd><code class="inline">@<?=h($account['username'])?></code></dd></div>
+<div><dt>アカウントID</dt><dd><code class="inline">#<?=$uid?></code></dd></div>
+</dl>
 <p><?=$ban?'停止中　'.($ban['expires_at']?stamp($ban['expires_at']).' まで':'永久停止'):'利用制限なし'?></p>
 <?php if ($ban): ?><p>本人への理由　<?=h($ban['notice']??'未登録')?></p><p>非公開メモ　<?=h($ban['reason'])?></p><?php endif ?>
 <p><?=photo_needs_code($uid)?'招待コード未入力':''?></p>
@@ -238,22 +259,24 @@ foreach ($actions as $op): ?>
 <form method="post">
 <input type="hidden" name="uid" value="<?=$uid?>"><input type="hidden" name="version" value="<?=$version?>">
 <input type="hidden" name="token" value="<?=h($listing['token']??'')?>"><input type="hidden" name="revision" value="<?=(int)($listing['revision']??0)?>">
-<label><input type="checkbox" name="confirm" value="yes" required> #<?=$uid?> <?=h($account['username'])?> への操作を確認しました</label>
+<label><input type="checkbox" name="confirm" value="yes" required> #<?=$uid?> @<?=h($account['username'])?><?=trim((string)($account['display_name']??''))!==''?'（'.h($account['display_name']).'）':''?> への操作を確認しました</label>
 <?php action_fields($op); ?></form></details>
 <?php endforeach; endif ?></article>
 <?php elseif ($id || $q!==''): ?><p>該当するアカウントがありません。</p><?php endif ?>
 <h2>利用停止中</h2>
 <?php $rows=admin_query("SELECT * FROM photo_suspensions WHERE expires_at IS NULL OR expires_at>? ORDER BY created_at DESC,user_id LIMIT 21 OFFSET $offset",[time()])->fetchAll();
+$people=admin_accounts(array_column($rows,'user_id'));
 if (!$rows): ?><p>利用停止中のユーザーはいません。</p><?php endif ?>
 <?php foreach (array_slice($rows,0,20) as $row): ?>
-<article><a href="?tab=users&amp;uid=<?=(int)$row['user_id']?>">#<?=(int)$row['user_id']?> の詳細・解除</a>　<?=$row['expires_at']?stamp($row['expires_at']).' まで':'永久停止'?><p><?=h($row['reason'])?></p></article>
+<article><div class="bar"><?=who($row['user_id'])?><span><?=$row['expires_at']?stamp($row['expires_at']).' まで':'永久停止'?></span></div><p><?=h($row['reason'])?></p></article>
 <?php endforeach; pager(count($rows)>20); ?>
 <?php else:
 $rows=admin_query("SELECT * FROM photo_admin_log ORDER BY id DESC LIMIT 21 OFFSET $offset")->fetchAll();
+$people=admin_accounts([...array_column($rows,'actor_id'), ...array_column($rows,'user_id')]);
 if (!$rows): ?><p>操作履歴はありません。</p><?php endif ?>
 <?php foreach (array_slice($rows,0,20) as $row): ?>
 <article><div class="bar"><strong><?=h($ops[$row['operation']]??'')?></strong><time><?=stamp($row['created_at'])?></time></div>
-<p>管理者 #<?=(int)$row['actor_id']?>　対象 <?= $row['user_id']?'#'.(int)$row['user_id']:'未確定'?>　<?=h($row['report_key'])?></p>
+<p class="people">管理者 <?=who($row['actor_id'],false)?>　対象 <?=who($row['user_id'])?>　<?=h($row['report_key'])?></p>
 <blockquote><?=h($row['reason'])?></blockquote></article>
 <?php endforeach; pager(count($rows)>20); endif ?>
 </main></body></html>

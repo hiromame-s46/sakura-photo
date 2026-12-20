@@ -59,7 +59,7 @@ test('photos admin: access, flow, reports, suspension, restoration and history',
   assert.equal(flow.status,200,flow.html);
   assert.match(flow.html,/テスト/);
   assert.match(flow.html,/<td>7<\/td><td>1<\/td><td>4<\/td><td>0<\/td><td>4<\/td>/);
-  assert.match(req('admin.php?card=1',admin).html,/#2 の管理/);
+  assert.match(req('admin.php?card=1',admin).html,/@guest<\/span><span>#2</);
   const inbox=req('admin.php?tab=reports',admin).html;
   assert.match(inbox,/&lt;b&gt;spam&lt;\/b&gt;/);
   assert.match(inbox,/相談/);
@@ -97,7 +97,22 @@ test('photos admin: access, flow, reports, suspension, restoration and history',
   const portal=()=>req('access.php',user).html;
   const hidden=(html,name)=>html.match(new RegExp('name="'+name+'" value="([^"]+)"'))[1];
   const page=portal();
-  assert.match(page,/永久停止/);
+  assert.match(page,/櫻フォトの利用が制限されています/);
+  assert.match(page,/期限なし/);
+  assert.doesNotMatch(page,/ユーザー #|#2\b/);
+  assert.match(page,/<strong>7<small>枚<\/small><\/strong>/);
+  assert.doesNotMatch(page,/アプリに戻る/);
+  // 制限中でも自分の所持情報は CSV で持ち出せる
+  const exported=req('access.php',user,{csrf:hidden(page,'csrf'),op:'export'});
+  assert.equal(exported.status,200);
+  assert.match(exported.headers,/Content-Type: text\/csv/);
+  assert.match(exported.headers,/filename\*=UTF-8''%E6%89%80%E6%8C%81%E6%9E%9A%E6%95%B0_\d{6}_\d{4}\.csv/);
+  assert.match(exported.html,/^\uFEFFメンバー,種別,ポーズ,枚数,登録区分,取得日\r\nテスト,衣装,ヨリ,7,カタログ,/);
+  assert.equal(req('access.php',user,{csrf:'bad',op:'export'}).status,403);
+  const detail=req('admin.php?tab=users&uid=2',admin).html;
+  assert.match(detail,/ログインID<\/dt><dd><code class="inline">@guest<\/code>/);
+  assert.match(detail,/アカウントID<\/dt><dd><code class="inline">#2<\/code>/);
+  assert.match(detail,/表示名<\/dt><dd>未設定/);
   assert.match(page,/本人向けの説明/);
   assert.doesNotMatch(page,/非公開の情報/);
   const appeal={csrf:hidden(page,'csrf'),op:'appeal',case_id:hidden(page,'case_id'),message:'再確認してください'};

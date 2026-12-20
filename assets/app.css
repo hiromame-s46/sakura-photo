@@ -595,6 +595,41 @@ select {
   cursor: pointer;
 }
 .check-control input[type="checkbox"] { order: 2; margin-left: auto; }
+/* その場かぎりの選択（今後は表示しない・すべて選択・添える／知らせる）は、
+   設定のスイッチと分けて円形のチェックにし、文の頭に置く */
+.check-round {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px; margin: 0;
+  font-weight: 400; font-size: var(--fs-body); color: var(--color-text-primary);
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.photos-app .check-round input[type="checkbox"],
+#bulk-photos input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
+  display: grid; place-content: center; flex: none;
+  width: 24px; height: 24px; min-width: 24px; margin: 0; padding: 0;
+  border: 2px solid var(--color-icon-secondary); border-radius: 50%;
+  background: var(--color-background-card);
+  transition: background-color .15s ease, border-color .15s ease;
+  cursor: pointer;
+}
+.photos-app .check-round input[type="checkbox"]::after,
+#bulk-photos input[type="checkbox"]::after {
+  content: ""; width: 6px; height: 11px; margin-top: -3px;
+  border: solid var(--color-on-accent); border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg) scale(.4); opacity: 0;
+  transition: transform .15s ease, opacity .1s ease;
+}
+.photos-app .check-round input[type="checkbox"]:checked,
+#bulk-photos input[type="checkbox"]:checked { background: var(--color-accent); border-color: var(--color-accent); }
+.photos-app .check-round input[type="checkbox"]:checked::after,
+#bulk-photos input[type="checkbox"]:checked::after { transform: rotate(45deg); opacity: 1; }
+.photos-app .check-round input[type="checkbox"]:disabled { opacity: .4; cursor: default; }
+.check-round:has(input:disabled) { color: var(--color-text-secondary); cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .photos-app .check-round input[type="checkbox"], .photos-app .check-round input[type="checkbox"]::after,
+  #bulk-photos input[type="checkbox"], #bulk-photos input[type="checkbox"]::after { transition: none; }
+}
 
 /* ============ 10. ステッパー／プログレス／スピナー／スケルトン／バナー／トースト ============ */
 .qty-row { display: flex; align-items: center; gap: var(--spacing-3); margin-top: var(--spacing-3); }
@@ -663,17 +698,44 @@ progress::-moz-progress-bar { background: var(--color-accent); border-radius: va
 .warn-box.danger { background: var(--color-error-muted); }
 .warn-box .warn-sub { font-size: var(--fs-sub); color: var(--color-text-secondary); }
 .warn-inline { color: var(--color-text-error); font-size: var(--fs-sub); font-weight: 600; line-height: 1.6; margin: var(--spacing-2) 0; }
+/* トースト: 下から短く浮き上がり、消えるときは静かに沈む。
+   複数行でも形が崩れないよう、角は丸めすぎない（14px）。左右中央は余白で取り、
+   アニメーションの transform と干渉させない。タップで閉じられる。 */
 .toast {
-  position: fixed; left: 50%; bottom: max(var(--spacing-5), calc(env(safe-area-inset-bottom) + var(--spacing-2))); transform: translateX(-50%); z-index: 99;
-  background: light-dark(rgba(38, 38, 40, .92), rgba(58, 58, 60, .92)); color: #fff;
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  padding: var(--spacing-3) var(--spacing-5); border-radius: var(--radius-full);
-  font-size: var(--fs-sub); font-weight: 500; box-shadow: var(--shadow-med); animation: pop var(--duration-medium) ease;
-  max-width: 92vw; text-align: center;
+  position: fixed; left: 0; right: 0; z-index: 99;
+  bottom: max(var(--spacing-5), calc(env(safe-area-inset-bottom) + var(--spacing-2)));
+  display: flex; align-items: center; gap: 10px;
+  width: fit-content; max-width: min(440px, calc(100vw - 32px)); margin-inline: auto;
+  padding: 12px 16px; border-radius: 14px;
+  background: light-dark(rgba(38, 38, 40, .94), rgba(58, 58, 60, .94)); color: #fff;
+  backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .12);
+  font-size: var(--fs-sub); font-weight: 500; line-height: 1.5; text-align: left;
+  cursor: default; -webkit-tap-highlight-color: transparent;
+  animation: toast-in .28s cubic-bezier(.2, .9, .3, 1.2);
 }
-.toast.error { background: var(--color-error); color: var(--color-on-error); }
-.toast.success { background: light-dark(#248a3d, #30d158); color: light-dark(#fff, #062b12); }
-.toast.error { background: light-dark(#d70015, #ff6961); color: light-dark(#fff, #2b0505); }
+.toast::before {
+  content: ""; flex: none; width: 18px; height: 18px; display: none;
+  background: currentColor;
+  -webkit-mask: var(--toast-icon) center / contain no-repeat; mask: var(--toast-icon) center / contain no-repeat;
+}
+.toast.success::before, .toast.error::before { display: block; }
+.toast.success {
+  background: light-dark(#248a3d, #30d158); color: light-dark(#fff, #062b12);
+  --toast-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+.toast.error {
+  background: light-dark(#d70015, #ff6961); color: light-dark(#fff, #2b0505);
+  --toast-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.01'/%3E%3C/svg%3E");
+}
+.toast.is-leaving { animation: toast-out .2s ease-in forwards; pointer-events: none; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: toast-fade .15s ease; }
+  .toast.is-leaving { animation: toast-fade .15s ease reverse forwards; }
+  @keyframes toast-fade { from { opacity: 0; } }
+}
 dialog .toast { position: absolute; bottom: var(--sheet-bottom, 16px); z-index: 20; }
 .page-error { border: 0; }
 .page-error-msg { margin: 0 0 var(--spacing-3); color: var(--color-text-error); font-weight: 500; line-height: 1.7; }
@@ -1241,12 +1303,6 @@ button.collection-stat[aria-pressed="true"] strong { color: inherit; }
 }
 .hg-progress.is-complete { color: var(--color-text-accent); }
 .hg-progress.is-complete::after { content: " ✓"; }
-/* セットの集まり具合（細い棒）。コンプしたら桜色で満ちる */
-.hg-bar { display: block; height: 5px; margin-top: 10px; }
-.hg-bar::-webkit-progress-value { background: color-mix(in srgb, var(--color-accent) 70%, var(--color-background-card)); }
-.hg-bar::-moz-progress-bar { background: color-mix(in srgb, var(--color-accent) 70%, var(--color-background-card)); }
-.hg-bar.is-complete::-webkit-progress-value { background: var(--color-accent); }
-.hg-bar.is-complete::-moz-progress-bar { background: var(--color-accent); }
 .hg-poses { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--spacing-2); margin-top: var(--spacing-3); }
 .hg-pose {
   display: flex; flex-direction: column; gap: 4px; justify-content: center;
@@ -1320,8 +1376,12 @@ button.hg-pose:active { background: var(--color-accent-soft); }
 .thumb-in { animation: thumb-in .22s ease-out; }
 @keyframes thumb-in { from { opacity: 0; } }
 /* 所持表（マトリクス） */
-.matrix-controls { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; margin-bottom: 12px; }
-.matrix-controls:has(#matrix-member-field.hidden) { grid-template-columns: minmax(0, 220px); }
+.matrix-controls { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr); gap: 8px; margin-bottom: 12px; }
+.matrix-controls:has(#matrix-member-field.hidden) { grid-template-columns: repeat(2, minmax(0, 220px)); }
+@media (max-width: 520px) {
+  .matrix-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #matrix-member-field { grid-column: 1 / -1; }
+}
 .matrix-controls select { width: 100%; min-width: 0; }
 #matrix-status { margin-block: 12px; }
 .matrix-progress {
@@ -1361,15 +1421,28 @@ button.hg-pose:active { background: var(--color-accent-soft); }
   border-radius: 0; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .matrix-cell small { font-size: var(--fs-caption); }
+/* 持っている枚数は桜色の札にして、表の中で先に目に入るようにする */
+.matrix-qty {
+  display: inline-flex; align-items: baseline; justify-content: center; gap: 2px;
+  min-width: 40px; padding: 3px 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent); color: var(--color-text-accent);
+  font-weight: 700; line-height: 1.3;
+}
+.matrix-qty small { font-weight: 600; }
 /* 未所持は控えめな灰色で、所持している枚数が先に目に入るようにする */
 .matrix-cell.is-missing { color: var(--color-text-secondary); font-size: var(--fs-sub); font-weight: 400; }
 .matrix-cell:focus-visible { outline-offset: -3px; }
-@media (hover: hover) { .matrix-cell:hover { background: var(--fill); } }
+@media (hover: hover) {
+  .matrix-cell:hover { background: var(--fill); }
+  .matrix-cell:hover .matrix-qty { background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
+}
 .matrix-na { color: var(--color-text-tertiary); }
 .matrix-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 600px) {
   .pose-matrix { font-size: var(--fs-caption); }
   .matrix-cell.is-missing { font-size: var(--fs-caption); }
+  .matrix-qty { min-width: 0; padding: 2px 6px; }
 }
 @media (max-width: 360px) {
   .matrix-name .hg-thumb { display: none; }
@@ -1959,7 +2032,8 @@ button.hg-pose:active { background: var(--color-accent-soft); }
 .trade-board-tools #trade-refresh { order: 3; }
 #trade-refresh.is-loading svg { visibility: hidden; }
 #trade-refresh.is-loading::after { inset: 0; margin: auto; }
-dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--spacing-4); }
+dialog.confirm-dialog-native :is(.check-control, .check-round) { margin: 0 var(--spacing-5) var(--spacing-3); }
+dialog.confirm-dialog-native .check-round { justify-content: center; }
 .trade-cell .trade-count { display: inline-grid; place-items: center; min-width: 2em; height: 2em; font-weight: 750; font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
 .trade-give .trade-cell .trade-count { color: var(--color-text-accent); }
 .trade-want .trade-cell .trade-count { color: var(--color-text-info); }
@@ -2449,12 +2523,10 @@ dialog.confirm-dialog-native .check-control { margin: 0 var(--spacing-5) var(--s
 #view-settings { display: block; max-width: 640px; margin: 0 auto; padding: 0; }
 .st-page { max-width: 560px; margin: 0 auto; padding: 8px 4px 40px; }
 .st-profile {
-  /* 自分のアカウントは二重枠（淡い桜色の外枠）で、ほかの設定の行と分ける */
   display: flex; align-items: center; gap: 16px;
   background: var(--color-background-card);
   border-radius: var(--photo-panel-radius);
-  box-shadow: 0 0 0 6px var(--color-accent-soft), 0 0 0 7px color-mix(in srgb, var(--color-accent) 10%, transparent);
-  padding: 14px 16px; margin: 6px 6px 34px;
+  padding: 14px 16px; margin: 0 0 28px;
 }
 .st-avatar {
   width: 60px; height: 60px; border-radius: 50%;
@@ -2847,10 +2919,8 @@ p, li { text-wrap: pretty; }
     --bar-material: var(--color-background-body);
     --bar-blur: none;
   }
-  .toast {
-    background: light-dark(#262628, #3a3a3c);
-    backdrop-filter: none; -webkit-backdrop-filter: none;
-  }
+  .toast { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .toast:not(.success, .error) { background: light-dark(#262628, #3a3a3c); }
   .trade-card-menu-items {
     background: var(--color-background-popover);
     backdrop-filter: none; -webkit-backdrop-filter: none;
@@ -3177,7 +3247,8 @@ body.msg-thread-open main { padding-top: 0; }
 #bulk-open { width: 100%; }
 #bulk-photos { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px 6px; margin: 10px 0 16px; }
 #bulk-photos label { position: relative; cursor: pointer; min-width: 0; }
-#bulk-photos input { position: absolute; top: 5px; left: 5px; width: 21px; height: 21px; accent-color: var(--color-accent, #d4477d); }
+#bulk-photos input { position: absolute; top: 6px; left: 6px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+#bulk-photos input:not(:checked) { background: rgba(255, 255, 255, .85); border-color: #fff; }
 #bulk-photos img { display: block; width: 100%; aspect-ratio: 7/10; object-fit: contain; border-radius: 8px; background: var(--fill-strong); }
 #bulk-photos input:checked + img { outline: 3px solid var(--color-accent, #d4477d); outline-offset: -3px; }
 #bulk-photos span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sub); margin-top: 4px; }

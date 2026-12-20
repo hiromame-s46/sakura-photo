@@ -3728,14 +3728,14 @@ function mountTrade(view) {
     const detailLabel = tradeElement('label', '詳しい状況（任意）', 'field-label');
     detailLabel.append(detail);
     const readable = transcript.filter(entry => entry.text !== null).slice(-20);
-    const attach = tradeElement('label', '', 'check-control');
+    const attach = tradeElement('label', '', 'check-round');
     const attachBox = tradeElement('input');
     attachBox.type = 'checkbox'; attachBox.checked = readable.length > 0; attachBox.disabled = !readable.length;
-    attach.append(attachBox, document.createTextNode(` 直近のやり取り（${readable.length}件）を添える`));
-    const block = tradeElement('label', '', 'check-control');
+    attach.append(attachBox, document.createTextNode(`直近のやり取り（${readable.length}件）を添える`));
+    const block = tradeElement('label', '', 'check-round');
     const blockBox = tradeElement('input');
     blockBox.type = 'checkbox'; blockBox.checked = true;
-    block.append(blockBox, document.createTextNode(' この相手とのメッセージを止める'));
+    block.append(blockBox, document.createTextNode('この相手とのメッセージを止める'));
     const note = tradeElement('p', '管理者が確認するのは、あなたが添えたメッセージだけです。相手に通報したことは知らされません。', 'muted trade-hint');
     if (kind !== 'thread') block.classList.add('hidden');
     const error = tradeElement('p', '', 'error');
@@ -4838,10 +4838,10 @@ function mountTrade(view) {
       }
       let notify = null;
       if (linked) {
-        const check = tradeElement('label', '', 'check-control');
+        const check = tradeElement('label', '', 'check-round');
         notify = tradeElement('input');
         notify.type = 'checkbox'; notify.checked = true;
-        check.append(notify, document.createTextNode(` ${linked.peer_alias.replace(/さん$/, '')}さんにメッセージで知らせる`));
+        check.append(notify, document.createTextNode(`${linked.peer_alias.replace(/さん$/, '')}さんにメッセージで知らせる`));
         content.append(check);
       }
       const submit = tradeButton('記録する', async () => {
@@ -5118,7 +5118,7 @@ function mountTrade(view) {
     if (quick) planFields.forEach(wrap => wrap.classList.add('hidden')); // かんたん交換は、写真を選ぶだけ
     if (sharedPeer) planFields.slice(0, 2).forEach(wrap => wrap.classList.add('hidden'));
     // 画像を渡すかは、この交換ごとに決められる（初期値は募集の設定）
-    const shareWrap = tradeElement('label', '', 'check-control');
+    const shareWrap = tradeElement('label', '', 'check-round');
     const shareImages = tradeElement('input');
     shareImages.type = 'checkbox';
     shareImages.checked = seed?.share_images ?? board.own?.share_images ?? true;
@@ -5130,7 +5130,7 @@ function mountTrade(view) {
     sharePlan.type = 'checkbox';
     sharePlan.checked = true;
     if (!plan && prefill?.thread) {
-      const sharePlanWrap = tradeElement('label', '', 'check-control');
+      const sharePlanWrap = tradeElement('label', '', 'check-round');
       sharePlanWrap.append(sharePlan, document.createTextNode('この提案を相手と共有する'));
       content.append(sharePlanWrap, tradeElement('p', '共有すると、相手も内容を見て編集でき、ふたりとも合意した時点で交換予定として確定します。共有しなければ、あなたの手元だけの予定になります。', 'muted trade-hint'));
     }

@@ -505,19 +505,12 @@ function mountHome(view) {
           ${setProgressHtml(g)}
         </div>
       </div>
-      ${setBarHtml(g)}
       <div class="hg-poses">${posesHtml(g)}</div></div>`;
   }
   function setProgressHtml(group) {
     if (group.personalOnly) return '<span class="hg-progress">手入力</span>';
     const progress = POSES.filter(pose => group.poses[pose]?.qty > 0).length;
     return `<span class="hg-progress${progress === POSES.length ? ' is-complete' : ''}">${progress === POSES.length ? 'コンプ' : progress + '/' + POSES.length + ' ポーズ'}</span>`;
-  }
-  /** ポーズの集まり具合を細い棒で見せる（数字は右上の「n/4 ポーズ」が読み上げを受け持つ） */
-  function setBarHtml(group) {
-    if (group.personalOnly) return '';
-    const progress = POSES.filter(pose => group.poses[pose]?.qty > 0).length;
-    return `<progress class="hg-bar${progress === POSES.length ? ' is-complete' : ''}" max="${POSES.length}" value="${progress}" aria-hidden="true"></progress>`;
   }
   function renderTable(groups) {
     const wrap = $('#home-table');
@@ -670,7 +663,14 @@ function mountHome(view) {
       const holding = owned.get(group.kind_name);
       const totalOwned = group.poses.filter(card => holding?.poses[card.pose]?.qty > 0).length;
       return { group, holding, totalOwned };
-    }).filter(({ group, totalOwned }) => {
+    });
+    // 持っているポーズの数で並べ替える（同じ数ならカタログの順のまま）
+    const sort = $('#matrix-sort').value;
+    if (sort !== 'catalog') {
+      const direction = sort === 'owned-last' ? 1 : -1;
+      rows.sort((a, b) => direction * (a.totalOwned - b.totalOwned));
+    }
+    const visibleRows = rows.filter(({ group, totalOwned }) => {
       const haystack = normalizeJa([matrixMember, group.kind_name, ...group.poses.map(card => card.pose)].join(' '));
       if (!query.every(term => haystack.includes(term))) return false;
       if (filter === 'missing') return totalOwned < group.poses.length;
@@ -678,8 +678,8 @@ function mountHome(view) {
       if (filter === 'complete') return totalOwned === group.poses.length;
       return true;
     });
-    $('#home-summary').textContent = `${rows.length} 衣装`;
-    if (!rows.length) {
+    $('#home-summary').textContent = `${visibleRows.length} 衣装`;
+    if (!visibleRows.length) {
       result.replaceChildren();
       setMatrixStatus('条件に合う衣装がありません。');
       return;
@@ -691,11 +691,11 @@ function mountHome(view) {
           <caption class="matrix-caption">${esc(matrixMember)}の衣装ごとの所持状況</caption>
           <colgroup><col>${columns.map(() => '<col class="matrix-pose-col">').join('')}</colgroup>
           <thead><tr><th scope="col">生写真名</th>${columns.map(pose => `<th scope="col">${esc(pose)}</th>`).join('')}</tr></thead>
-          <tbody>${rows.map(({ group, holding }) => matrixRow(group, holding, columns)).join('')}</tbody>
+          <tbody>${visibleRows.map(({ group, holding }) => matrixRow(group, holding, columns)).join('')}</tbody>
         </table>
       </div>`;
     const renderedRows = result.querySelectorAll('tbody tr');
-    rows.forEach(({ holding }, index) => {
+    visibleRows.forEach(({ holding }, index) => {
       if (holding?.thumbId) loadThumb(holding.thumbId, renderedRows[index].querySelector('.hg-thumb'));
     });
   }
@@ -703,7 +703,7 @@ function mountHome(view) {
     const available = new Set(group.poses.map(card => card.pose));
     const cells = columns.map(pose => {
       const entry = holding?.poses[pose];
-      if (entry?.qty > 0) return `<td><button class="matrix-cell" type="button" data-visit-pose="${esc(pose)}" aria-label="${esc(`${group.kind_name} ${pose} ${entry.qty}枚の詳細`)}">${entry.qty}<small>枚</small></button></td>`;
+      if (entry?.qty > 0) return `<td><button class="matrix-cell" type="button" data-visit-pose="${esc(pose)}" aria-label="${esc(`${group.kind_name} ${pose} ${entry.qty}枚の詳細`)}"><span class="matrix-qty">${entry.qty}<small>枚</small></span></button></td>`;
       if (!available.has(pose)) return '<td><span class="matrix-na" aria-hidden="true">—</span><span class="matrix-caption">設定なし</span></td>';
       return `<td><button class="matrix-cell is-missing" type="button" data-add-pose="${esc(pose)}" aria-label="${esc(`${group.kind_name} ${pose}は未所持。登録する`)}">未所持</button></td>`;
     }).join('');
@@ -718,6 +718,11 @@ function mountHome(view) {
     renderMatrix();
   });
   $('#matrix-filter').addEventListener('change', renderMatrix);
+  $('#matrix-sort').value = ['owned-first', 'owned-last'].includes(storageGet('pv_home_matrix_sort')) ? storageGet('pv_home_matrix_sort') : 'catalog';
+  $('#matrix-sort').addEventListener('change', event => {
+    storageSet('pv_home_matrix_sort', event.currentTarget.value);
+    renderMatrix();
+  });
   $('#matrix-retry').addEventListener('click', () => {
     if (matrixMembers?.failed) matrixMembers = null;
     else memberCatalogs.delete(matrixMember);

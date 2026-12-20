@@ -55,7 +55,7 @@ async function fetchOrCached(request, cached, onFresh) {
   return waited.response;
 }
 const routeWarmAssets = [
-  'assets/home.js?v=20261218-5',
+  'assets/home.js?v=20261218-6',
   'assets/wishlist.js?v=20261218-1',
   'assets/settings.js?v=20261218-1',
   'assets/lp.js?v=20261214-13',

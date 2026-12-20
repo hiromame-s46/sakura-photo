@@ -55,12 +55,21 @@ header>.bar a,time{font-size:13px}
 input,select{font-size:16px}
 .filters{gap:8px}
 }
-.access main,.access header>.bar{max-width:620px}
-.access h1{font-size:23px}
 textarea,form select{display:block;width:100%;padding:10px 12px;border-radius:10px;border:1px solid #c9bfce;font:inherit;font-size:16px;resize:vertical;margin:6px 0 14px}
 .filters select{width:auto;margin:0}
 form label+label{margin-top:12px}
 code{display:block;overflow-wrap:anywhere;user-select:all;font-size:17px;font-weight:600;padding:10px 0}
 nav{row-gap:0}
-.access button{width:100%}
 @media(max-width:700px){nav a{flex:1 1 30%;text-align:center}}
+/* アカウントの見分け：表示名・ログインID・アカウントID */
+.who{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.who strong{color:#292232;font-size:inherit}
+.who span{color:#655d70;font-size:13px;font-variant-numeric:tabular-nums}
+.who-link{text-decoration:none}
+.who-link:hover strong,.who-link:hover span:first-child{text-decoration:underline}
+.people{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.ids{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:12px 0}
+.ids>div{display:contents}
+.ids dt{color:#655d70;font-size:14px}
+.ids dd{margin:0;font-weight:600}
+code.inline{display:inline;padding:0;font-size:inherit;user-select:all}

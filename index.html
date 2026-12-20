@@ -18,7 +18,7 @@
 <link rel="preload" href="assets/fonts/zen-maru-gothic-900-subset.woff2?v=20261212-1" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/vendor/astryx-reset.css?v=20261113a">
 <link rel="stylesheet" href="assets/astryx-tokens.css?v=20261218-1">
-<link rel="stylesheet" href="assets/app.css?v=20261218-9">
+<link rel="stylesheet" href="assets/app.css?v=20261218-10">
 </head>
 <body class="photos-app gated">
 <header class="app-header hidden">
@@ -115,6 +115,13 @@
             <option value="missing">未所持あり</option>
             <option value="none">すべて未所持</option>
             <option value="complete">コンプリート</option>
+          </select>
+        </label>
+        <label class="field-label">並び順
+          <select id="matrix-sort">
+            <option value="catalog">カタログ順</option>
+            <option value="owned-first">持っている衣装を上</option>
+            <option value="owned-last">持っている衣装を下</option>
           </select>
         </label>
       </div>
@@ -418,7 +425,7 @@
     <div class="ax-sheet-head"><strong id="bulk-title">衣装・ポーズを一括設定</strong>
       <button class="dialog-close-x" id="bulk-cancel" type="button" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div id="bulk-scroll" class="ax-sheet-list">
-      <label class="ax-toggle"><input type="checkbox" id="bulk-all">すべて選択</label>
+      <label class="check-round"><input type="checkbox" id="bulk-all">すべて選択</label>
       <div id="bulk-photos"></div>
       <label class="field-label">衣装<input type="search" id="bulk-search" placeholder="衣装を絞り込む" autocomplete="off"></label>
       <select id="bulk-kind" aria-label="衣装を選ぶ"></select>
@@ -988,11 +995,11 @@
     status.replaceChildren('櫻フォトを読み込めませんでした。', retry);
   }, true);
 </script>
-<script src="assets/core.js?v=20261218-3" defer></script>
+<script src="assets/core.js?v=20261218-4" defer></script>
 <script src="assets/continuity.js?v=20261212-5" defer></script>
 <script src="assets/drive.js?v=20261218-2" defer></script>
 <script src="assets/lucide-subset.js?v=20261218-1" defer></script>
 <script src="assets/uploads.js?v=20261218-3" defer></script>
-<script src="assets/app.js?v=20261218-8" defer></script>
+<script src="assets/app.js?v=20261218-9" defer></script>
 </body>
 </html>
