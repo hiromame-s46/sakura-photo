@@ -35,7 +35,7 @@ RewriteRule ^assets/app\.js$ assets/app.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261212-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/astryx-tokens\.css$ assets/astryx-tokens.css.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261212-5(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261221-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/continuity\.js$ assets/continuity.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261218-4(&|$)
@@ -47,7 +47,7 @@ RewriteRule ^assets/drive\.js$ assets/drive.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261218-6(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/home\.js$ assets/home.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261212-3(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261214-13(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/lp\.js$ assets/lp.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261218-1(&|$)
