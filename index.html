@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="assets/vendor/astryx-reset.css?v=20261113a">
 <link rel="stylesheet" href="assets/astryx-tokens.css?v=20261218-1">
 <link rel="stylesheet" href="assets/app.css?v=20261218-10">
+<link rel="stylesheet" href="assets/collection.css?v=20261227-1">
 </head>
 <body class="photos-app gated">
 <header class="app-header hidden">
@@ -33,6 +34,7 @@
 <nav class="tabbar bottom-tabbar hidden" aria-label="メイン">
   <a class="tab-btn active" aria-current="page" href="home" data-tab="home" aria-label="一覧"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg><span class="tab-label">一覧</span></a>
   <a class="tab-btn" href="add" data-tab="add" aria-label="追加"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M16 13H8m4-4v8M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10m3 2h4m-2-2v4"/></svg><span class="tab-label">追加</span></a>
+  <a class="tab-btn" href="wishlist" data-tab="wishlist" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="var(--color-accent-soft)" stroke="currentColor" stroke-linejoin="round"><path d="M12 21 3 12C-2 5 7 0 12 6c5-6 14-1 9 6Z"/></svg><span class="tab-label">欲しい写真</span></a>
   <a class="tab-btn" href="trade" data-tab="trade" aria-label="トレード"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4M4 7h16m-4 6 4 4-4 4m4-4H4"/></svg><span class="tab-label">トレード</span></a>
   <a class="tab-btn" href="messages" data-tab="messages" aria-label="メッセージ"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span class="tab-label">メッセージ</span></a>
   <a class="tab-btn" href="settings" data-tab="settings" aria-label="設定"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="tab-label">設定</span></a>
@@ -54,11 +56,14 @@
     <a id="home-browse-back" class="ax-backlink hidden" href="home"><i data-lucide="arrow-left" aria-hidden="true"></i><span></span></a>
     <div class="page-heading collection-heading">
       <h1 id="home-title">コレクション</h1>
+      <p class="collection-total"><small>所持</small><strong id="home-total">–</strong><small>枚</small></p>
     </div>
-    <div class="collection-stats" id="home-stats" aria-label="コレクションの集計">
-      <p class="collection-total"><small>記録</small><strong id="home-total">–</strong><small>枚</small></p>
+    <div class="collection-stats" id="home-stats" role="group" aria-label="所持状況で絞り込む">
       <button class="collection-stat" id="home-quick-complete" type="button" aria-pressed="false" disabled>
         <small>コンプ</small><strong id="home-total-complete">–</strong><small>セット</small>
+      </button>
+      <button class="collection-stat" id="home-quick-near" type="button" aria-pressed="false" disabled>
+        <small>あと1ポーズ</small><strong id="home-total-near">–</strong><small>セット</small>
       </button>
       <button class="collection-stat" id="home-quick-duplicates" type="button" aria-pressed="false" disabled>
         <small>ダブり</small><strong id="home-total-duplicates">–</strong><small>枚</small>
@@ -112,6 +117,8 @@
         <label class="field-label">所持状況
           <select id="matrix-filter">
             <option value="all">すべて</option>
+            <option value="near">あと1ポーズ</option>
+            <option value="duplicates">ダブりあり</option>
             <option value="missing">未所持あり</option>
             <option value="none">すべて未所持</option>
             <option value="complete">コンプリート</option>
@@ -519,7 +526,12 @@
     </div>
   </div>
   <section id="trade-board" aria-labelledby="trade-board-title">
-    <div class="trade-board-heading"><h2>募集</h2><span id="trade-count" class="muted" role="status"></span></div>
+    <div class="trade-board-heading"><h2>募集</h2><button type="button" id="trade-match-toggle" hidden aria-pressed="false">一致候補だけ</button><span id="trade-count" class="muted" role="status"></span></div>
+    <div id="trade-shortcuts" role="group" aria-label="渡し方で絞り込む" hidden>
+      <button type="button" data-method="today">今日の公演</button>
+      <button type="button" data-method="live">手渡し</button>
+      <button type="button" data-method="mail">郵送</button>
+    </div>
     <div class="trade-board-tools">
       <h2 id="trade-board-title" class="screen-reader-only">募集中のトレード</h2>
       <div id="trade-filters" class="trade-tools">
@@ -546,8 +558,8 @@
             </label>
             <label class="field-label hidden" id="trade-date-filter">公演日<input type="date" id="trade-date"></label>
             <label class="field-label hidden" id="trade-event-filter">公演名・会場<input type="search" id="trade-event-search" placeholder="公演名・会場名" autocomplete="off" enterkeyhint="search"></label>
-            <label class="field-label">相手の譲<input type="search" id="trade-find-give" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
-            <label class="field-label">相手の求<input type="search" id="trade-find-want" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
+            <label class="field-label">受け取りたい写真（相手の譲）<input type="search" id="trade-find-give" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
+            <label class="field-label">渡せる写真（相手の求）<input type="search" id="trade-find-want" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
             <label class="field-label">並び順
               <select id="trade-sort">
                 <option value="match">候補が合う順</option>
@@ -789,6 +801,10 @@
     </section>
 
     <section class="settings-group">
+      <h2 class="st-sec">下のタブに表示する項目</h2>
+      <div id="settings-layout"></div>
+    </section>
+    <section class="settings-group">
       <h2 class="st-sec">ヘルプ</h2>
       <div class="st-rows">
         <button class="st-row st-tap" id="st-guide" type="button">
@@ -854,6 +870,12 @@
 </dialog>
 </template>
 
+<template id="layout-choice">
+  <div class="layout-choice" role="group" aria-label="下のタブに表示する項目">
+    <button type="button" data-layout="collection"><strong>所持管理中心</strong><small>欲しい写真</small></button>
+    <button type="button" data-layout="trade"><strong>交換もする</strong><small>トレード</small></button>
+  </div>
+</template>
 <dialog id="photo-guide" aria-labelledby="guide-title">
   <div class="guide-top"><span>櫻フォトの使い方</span><button class="btn ghost" type="button" id="guide-close">閉じる</button></div>
   <progress id="guide-progress" aria-label="ガイドの進み具合"></progress>
@@ -880,6 +902,7 @@
     <p class="guide-step"></p>
     <h2 id="guide-title" tabindex="-1"></h2>
     <p id="guide-copy"></p>
+    <div id="guide-layout"></div>
     <p id="guide-tip"></p>
     <a id="guide-privacy" href="../privacy" target="_blank" rel="noopener">プライバシーポリシーを読む ↗</a>
   </div>
@@ -995,11 +1018,11 @@
     status.replaceChildren('櫻フォトを読み込めませんでした。', retry);
   }, true);
 </script>
-<script src="assets/core.js?v=20261218-4" defer></script>
+<script src="assets/core.js?v=20261227-1" defer></script>
 <script src="assets/continuity.js?v=20261221-1" defer></script>
 <script src="assets/drive.js?v=20261218-2" defer></script>
 <script src="assets/lucide-subset.js?v=20261218-1" defer></script>
 <script src="assets/uploads.js?v=20261218-3" defer></script>
-<script src="assets/app.js?v=20261218-9" defer></script>
+<script src="assets/app.js?v=20261227-1" defer></script>
 </body>
 </html>

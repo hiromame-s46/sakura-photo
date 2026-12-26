@@ -13,11 +13,11 @@ const appRoutes = {
    offline-worker.js の routeWarmAssets（軽い画面だけ）とそろえること。 */
 const photoScanScript = 'assets/photo-scan.js?v=20261217-2';
 const routeScripts = {
-  home: ['assets/home.js?v=20261218-6'],
+  home: ['assets/home.js?v=20261227-1'],
   wishlist: ['assets/wishlist.js?v=20261218-1'],
   add: [photoScanScript, 'assets/trade-import.js?v=20261216-9', 'assets/add.js?v=20261218-2'],
   // QR の読み取り部品（jsQR、約250KB）は、カメラで読み取るときだけ ensureJsQr() で読む
-  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/chat-crypto.js?v=20261214-14', 'assets/trade.js?v=20261218-8'],
+  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/chat-crypto.js?v=20261214-14', 'assets/trade.js?v=20261227-1'],
   settings: ['assets/settings.js?v=20261218-1'],
 };
 routeScripts.messages = routeScripts.trade;
@@ -266,16 +266,43 @@ function guideScene(scene) {
     ${art[scene]}</svg>`;
 }
 
+function layoutKey() { return 'pv_layout_' + state.user.id; }
+function collectionLayout() { return state.user && storageGet(layoutKey()) === 'collection'; }
+
+function updateLayout(name) {
+  const collection = collectionLayout() && name !== 'trade';
+  appNav.querySelector('[data-tab="wishlist"]').hidden = !collection;
+  appNav.querySelector('[data-tab="trade"]').hidden = collection;
+  selectAppTab(name);
+  for (const button of document.querySelectorAll('.layout-choice button')) {
+    button.setAttribute('aria-pressed', String((button.dataset.layout === 'collection') === Boolean(collectionLayout())));
+  }
+}
+
+function mountLayoutChoice(host, onChange) {
+  host.replaceChildren($('#layout-choice').content.cloneNode(true));
+  for (const button of host.querySelectorAll('button')) {
+    const icon = appNav.querySelector('[data-tab="' + (button.dataset.layout === 'collection' ? 'wishlist' : 'trade') + '"] svg');
+    button.prepend(icon.cloneNode(true));
+    button.onclick = () => {
+      if (!storageSet(layoutKey(), button.dataset.layout)) toast('この端末では設定を保存できません');
+      updateLayout(currentView.name);
+      onChange?.();
+    };
+  }
+  updateLayout(currentView.name);
+}
+
 function openPhotoGuide() {
   const dialog = $('#photo-guide');
   if (dialog.open || !state.user) return;
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const steps = [
-    ['collection', '櫻フォトへようこそ', '生写真をまとめて管理',
-      '持っている生写真を登録すると、「一覧」で揃ったセットやダブりがわかります。',
-      '「トレード」で、ダブりと欲しい写真を交換できます。'],
+  const allSteps = [
+    ['collection', '櫻フォトへようこそ', 'どちらをよく使いますか？',
+      '下のタブに表示する項目を選べます。',
+      'あとから「設定」で切り替えられます。所持を登録しても募集は公開されません。'],
     ['scan', '写真の追加', '撮って、枚数を入力',
       '「追加」で生写真を撮ると、名前や衣装を読み取ります。結果を確認して、ポーズごとに枚数を入力します。',
       '撮影なしでも大丈夫。「カタログから選ぶ」で枚数だけ登録できます。'],
@@ -295,11 +322,17 @@ function openPhotoGuide() {
       '募集に住所や電話番号は書かず、誰に見えるか確認しましょう。手渡しは人目のある場所で。',
       '不安なときはやり取りをやめましょう。チャット右上の「⋯」から通報やブロックができます。'],
   ];
-  if (ios) steps.push(['ios', 'iPhone・iPad', installed ? 'ホーム画面に追加済みです' : 'ホーム画面に追加しよう',
+  if (ios) allSteps.push(['ios', 'iPhone・iPad', installed ? 'ホーム画面に追加済みです' : 'ホーム画面に追加しよう',
     installed ? '次回もホーム画面のアイコンから開けます。'
       : 'アプリのように開けるので、ホーム画面への追加（PWA）がおすすめです。',
     installed ? '通知は「設定」→「メッセージの通知」でオンにできます。'
       : 'Safariで「共有」→「ホーム画面に追加」を選びます。「ウェブアプリとして開く」があればオンにして「追加」をタップ。']);
+  const guideSteps = () => allSteps.filter(([scene]) => !collectionLayout() || !['trade', 'sharing', 'safety'].includes(scene));
+  let steps = guideSteps();
+  mountLayoutChoice($('#guide-layout'), () => {
+    steps = guideSteps();
+    draw();
+  });
   const prev = $('#guide-prev');
   const next = $('#guide-next');
   const drive = $('#guide-drive');
@@ -309,6 +342,7 @@ function openPhotoGuide() {
   function draw(direction = 0) {
     const [scene, label, title, copy, tip] = steps[index];
     const connected = scene === 'drive' && hasPhotoDrive();
+    $('#guide-layout').hidden = index !== 0;
     $('#guide-progress').max = steps.length;
     $('#guide-progress').value = index + 1;
     $('.guide-step').textContent = (index + 1) + ' / ' + steps.length + '　' + label;
@@ -328,7 +362,7 @@ function openPhotoGuide() {
     if (direction && !reduced.matches) {
       body.animate([{ opacity: .25, transform: 'translateX(' + direction * 18 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 250, easing: 'ease-out' });
     }
-    if (dialog.open) $('#guide-title').focus({ preventScroll: true });
+    if (direction && dialog.open) $('#guide-title').focus({ preventScroll: true });
   }
   $('#guide-close').onclick = () => dialog.close();
   function move(delta) {
@@ -409,6 +443,10 @@ function leaveAppView(discard) {
 }
 
 function showAppChrome(name, { guest = false, offline = false } = {}) {
+  if (!guest) {
+    updateLayout(name);
+    if (name === 'settings' && $('#settings-layout')) mountLayoutChoice($('#settings-layout'));
+  }
   appHeader.classList.remove('hidden');
   appHeader.querySelector('.brand').href = guest ? './' : 'home';
   appHeader.querySelector('.acct-btn').classList.toggle('hidden', guest);

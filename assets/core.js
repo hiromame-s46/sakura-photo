@@ -978,8 +978,7 @@ function initMobileKeyboard() {
   document.addEventListener('focusout', () => requestAnimationFrame(update));
 }
 function selectAppTab(active) {
-  // 欲しい写真はトレード画面（求）から開く画面なので、トレードのタブを選んだままにする
-  const selectedTab = active === 'wishlist' ? 'trade' : active;
+  const selectedTab = active === 'wishlist' && document.querySelector('.tabbar [data-tab="wishlist"]')?.hidden ? 'trade' : active;
   $$('.tabbar a').forEach(a => {
     const current = (a.dataset.tab || a.getAttribute('href')) === selectedTab;
     a.classList.toggle('active', current);

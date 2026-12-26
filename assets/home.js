@@ -76,9 +76,12 @@ function mountHome(view) {
   function setHomeToolsDisabled(disabled) {
     for (const selector of ['#home-search', '#home-member', '#home-sort', '#home-duplicates',
       '#view-btn-table', '#view-btn-grid', '#view-btn-matrix',
-      '#home-quick-complete', '#home-quick-duplicates']) {
+      '#home-quick-complete', '#home-quick-near', '#home-quick-duplicates']) {
       const el = $(selector);
-      if (el) el.disabled = disabled;
+      if (!el) continue;
+      // 読み込み完了時は、描画済みの件数やオフライン状態による無効化を残す。
+      if (!disabled && (selector.startsWith('#home-quick-') || selector === '#view-btn-matrix')) continue;
+      el.disabled = disabled;
     }
     $$('#home-chips button').forEach(button => { button.disabled = disabled; });
     const filters = $('#home-filters');
@@ -181,11 +184,18 @@ function mountHome(view) {
   function groupComplete(g) {
     return !g.personalOnly && POSES.every(p => g.poses[p] && g.poses[p].qty > 0);
   }
+  function groupNearComplete(g) {
+    return !g.personalOnly && POSES.filter(p => g.poses[p]?.qty > 0).length === POSES.length - 1;
+  }
   function filteredHoldings(list = baseFilteredHoldings(), groups = groupHoldings(list)) {
     if (completeFilter !== 'all' || $('#home-duplicates').checked) {
-      const want = completeFilter === 'complete';
+      const matchesProgress = g => {
+        if (completeFilter === 'near') return groupNearComplete(g);
+        if (completeFilter === 'all') return true;
+        return groupComplete(g) === (completeFilter === 'complete');
+      };
       const keys = new Set(groups
-        .filter(g => (completeFilter === 'all' || groupComplete(g) === want) &&
+        .filter(g => matchesProgress(g) &&
           (!$('#home-duplicates').checked || groupDuplicateCount(g) > 0))
         .map(g => setKey(g.member, g.kind)));
       list = list.filter(h => keys.has(groupKey(h)));
@@ -227,9 +237,13 @@ function mountHome(view) {
     const advancedFilters = Boolean($('#home-member').value) || completeFilter !== 'all' || $('#home-duplicates').checked;
     const filtering = Boolean($('#home-search').value.trim()) || advancedFilters;
     $('#home-active-filters').classList.toggle('hidden', !advancedFilters);
+    const nearCount = allGroups.filter(groupNearComplete).length;
     const allComplete = allGroups.filter(groupComplete).length;
     const allDuplicates = allGroups.reduce((sum, group) => sum + groupDuplicateCount(group), 0);
     $('#home-total').textContent = allTotal.toLocaleString('ja-JP');
+    $('#home-total-near').textContent = nearCount.toLocaleString('ja-JP');
+    $('#home-quick-near').disabled = !nearCount && completeFilter !== 'near';
+    setPressed($('#home-quick-near'), completeFilter === 'near');
     $('#home-total-complete').textContent = allComplete.toLocaleString('ja-JP');
     $('#home-total-duplicates').textContent = allDuplicates.toLocaleString('ja-JP');
     $('#home-quick-complete').disabled = !allComplete && completeFilter !== 'complete';
@@ -259,10 +273,12 @@ function mountHome(view) {
     $('#home-table').classList.toggle('hidden', view !== 'table');
     $('#home-grid').classList.toggle('hidden', view !== 'grid');
     $('#home-matrix').classList.toggle('hidden', view !== 'matrix');
+    $('#home-stats').classList.toggle('hidden', view === 'matrix');
     $('#home-filters').classList.toggle('hidden', view === 'matrix');
     $('#home-search').setAttribute('aria-label', view === 'matrix' ? '所持表を検索' : '所持写真を検索');
     const byMember = pageName && browse === 'member';
-    $('#home-search').placeholder = view === 'matrix' || byMember ? '衣装・ポーズ'
+    $('#home-search').placeholder = view !== 'matrix' && matchMedia('(max-width: 375px)').matches ? '写真を検索'
+      : view === 'matrix' || byMember ? '衣装・ポーズ'
       : pageName ? '名前・ポーズ' : '名前・衣装・ポーズ';
     if (view === 'matrix') {
       for (const selector of ['#home-clear', '#home-empty', '#home-noresult']) $(selector).classList.add('hidden');
@@ -290,6 +306,11 @@ function mountHome(view) {
   });
   function clearHomeFilters() {
     $('#home-search').value = '';
+    if (homeView() === 'matrix') {
+      $('#matrix-filter').value = 'all';
+      renderMatrix();
+      return;
+    }
     $('#home-member').value = '';
     completeFilter = 'all';
     $('#home-duplicates').checked = false;
@@ -599,6 +620,8 @@ function mountHome(view) {
   }
   function renderMatrix() {
     const result = $('#matrix-result');
+    const filter = $('#matrix-filter').value;
+    $('#home-clear').classList.toggle('hidden', filter === 'all' && !$('#home-search').value.trim());
     for (const image of result.querySelectorAll('[data-thumb-id]')) thumbObserver.unobserve(image);
     $('#home-summary').textContent = '';
     $('#matrix-progress').classList.add('hidden');
@@ -658,7 +681,6 @@ function mountHome(view) {
       $('#matrix-progress').classList.remove('hidden');
     }
     const query = normalizeJa($('#home-search').value).trim().split(/\s+/).filter(Boolean);
-    const filter = $('#matrix-filter').value;
     const rows = allGroups.map(group => {
       const holding = owned.get(group.kind_name);
       const totalOwned = group.poses.filter(card => holding?.poses[card.pose]?.qty > 0).length;
@@ -670,9 +692,11 @@ function mountHome(view) {
       const direction = sort === 'owned-last' ? 1 : -1;
       rows.sort((a, b) => direction * (a.totalOwned - b.totalOwned));
     }
-    const visibleRows = rows.filter(({ group, totalOwned }) => {
+    const visibleRows = rows.filter(({ group, holding, totalOwned }) => {
       const haystack = normalizeJa([matrixMember, group.kind_name, ...group.poses.map(card => card.pose)].join(' '));
       if (!query.every(term => haystack.includes(term))) return false;
+      if (filter === 'duplicates') return holding && groupDuplicateCount(holding) > 0;
+      if (filter === 'near') return !group.personal && totalOwned > 0 && group.poses.length - totalOwned === 1;
       if (filter === 'missing') return totalOwned < group.poses.length;
       if (filter === 'none') return totalOwned === 0;
       if (filter === 'complete') return totalOwned === group.poses.length;
@@ -738,14 +762,13 @@ function mountHome(view) {
       if (group?.poses[button.dataset.visitPose]) openDetail(group.poses[button.dataset.visitPose]);
     }
   });
-  /** 枚数変更時、該当グループ（グリッドは該当カード）だけを描き直す */
-  $('#home-quick-complete').addEventListener('click', () => {
-    if (homeView() === 'matrix') storageSet('pv_home_view', 'table');
-    completeFilter = completeFilter === 'complete' ? 'all' : 'complete';
-    renderHome();
-  });
+  for (const progress of ['complete', 'near']) {
+    $('#home-quick-' + progress).addEventListener('click', () => {
+      completeFilter = completeFilter === progress ? 'all' : progress;
+      renderHome();
+    });
+  }
   $('#home-quick-duplicates').addEventListener('click', () => {
-    if (homeView() === 'matrix') storageSet('pv_home_view', 'table');
     const filter = $('#home-duplicates');
     filter.checked = !filter.checked;
     renderHome();
@@ -768,7 +791,7 @@ function mountHome(view) {
   $('#view-btn-grid').addEventListener('click', () => { storageSet('pv_home_view', 'grid'); renderHome(); });
   $('#view-btn-matrix').addEventListener('click', () => {
     if (!pageName) {
-      matrixMember = $('#home-member').value || matrixMember || collection.holdings[0]?.member_name || '';
+      matrixMember = $('#home-member').value || matrixMember;
       storageSet('pv_home_matrix_member', matrixMember);
     }
     storageSet('pv_home_view', 'matrix');

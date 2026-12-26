@@ -1384,7 +1384,7 @@ function mountTrade(view) {
     // 見出し（共有された募集）と並びの切り替えは .trade-board-tools の中にあるので、ツールごとは隠さない。
     // 詳細では見出しは h1 と重なるので読み上げ用にだけ残し、絞り込みだけを隠す
     $('#trade-board-title').classList.toggle('screen-reader-only', !sharedView || detailView);
-    $('.trade-board-heading h2').textContent = detailView ? '募集内容' : '募集';
+    $('.trade-board-heading h2').textContent = detailView ? '募集内容' : sharedView ? '募集' : '交換相手を探す';
     $('#trade-filters').classList.toggle('hidden', sharedView || detailView);
     // ログインしていない人には、詳細でも「ログインして募集一覧を見る」を残す
     $('#trade-show-all').classList.toggle('hidden', !sharedView || (detailView && Boolean(state.user)));
@@ -1420,6 +1420,18 @@ function mountTrade(view) {
       return score(b) - score(a) || (b.match.receive.length + b.match.offer.length) - (a.match.receive.length + a.match.offer.length) || updated;
     });
     const results = $('#trade-results');
+    const matchToggle = $('#trade-match-toggle');
+    matchToggle.hidden = sharedView || detailView || $('#trade-mutual').disabled;
+    matchToggle.setAttribute('aria-pressed', String($('#trade-mutual').checked || $('#trade-mutual-only').checked));
+    matchToggle.textContent = $('#trade-mutual-only').checked ? '双方一致だけ' : '一致候補だけ';
+    const shortcuts = $('#trade-shortcuts');
+    shortcuts.hidden = sharedView || detailView;
+    const method = mode === 'live' && date && date === board.today ? 'today' : mode;
+    for (const button of shortcuts.children) {
+      button.disabled = button.dataset.method === 'today' && !board.today;
+      button.setAttribute('aria-pressed', String(method === button.dataset.method));
+    }
+    $('#trade-filter-done').textContent = matches.length + '件を見る';
     const visibleCount = results.querySelectorAll(':scope > .trade-card').length;
     results.replaceChildren();
     $('#trade-count').textContent = detailView || sharedView ? '' : (filtering ? '絞り込み中 ' : '') + matches.length + '件';
@@ -3275,7 +3287,8 @@ function mountTrade(view) {
         const list = tradeElement('ul', '', 'trade-chat-rich-list');
         list.setAttribute('aria-label', label);
         for (const card of cards) list.append(tradeElement('li', photoLabel(card) + ' ×' + card.quantity));
-        bubble.append(tradeElement('small', label, 'trade-chat-rich-label'), list);
+        const count = cards.reduce((sum, card) => sum + Number(card.quantity), 0);
+        bubble.append(tradeElement('small', label + ' ' + count + '枚', 'trade-chat-rich-label'), list);
       }
       const when = [data.date, data.time, data.place].filter(value => typeof value === 'string' && value).join(' ');
       if (when) bubble.append(tradeElement('small', '日時・場所：' + when, 'trade-chat-rich-label'));
@@ -5809,6 +5822,19 @@ function mountTrade(view) {
     tradeSearchTimer = setTimeout(renderTradeBoard, 120);
   };
   for (const field of ['trade-find-give', 'trade-find-want', 'trade-event-search']) bindSearchInput($('#' + field), scheduleTradeBoard);
+  $('#trade-match-toggle').addEventListener('click', () => {
+    $('#trade-mutual').checked = !$('#trade-mutual').checked && !$('#trade-mutual-only').checked;
+    $('#trade-mutual-only').checked = false;
+    renderTradeBoard();
+  });
+  $('#trade-shortcuts').addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || !boardLoaded) return;
+    const method = button.getAttribute('aria-pressed') === 'true' ? '' : button.dataset.method;
+    $('#trade-mode').value = method === 'today' ? 'live' : method;
+    $('#trade-date').value = method === 'today' ? board.today : '';
+    renderTradeBoard();
+  });
   $('#trade-today').addEventListener('click', () => {
     if (!board.today) return;
     const todayActive = $('#trade-today').getAttribute('aria-pressed') === 'true';
