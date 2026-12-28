@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 /**
  * 交換予定（事前に「誰と・どこで・何を」交換するか登録する機能）。
- * status='planned' の予定の譲は「確定」として扱い、自分の募集の譲リストから
- * 残り枚数を差し引いて表示する。予定を取り消すと確定は解放され、
- * 予定が完了（QR 交換の成立・手動完了）すると募集側は実際に減らした分だけ減る。
+ * 予約は常に在庫を確保する。募集への反映は予定ごとに本人が選ぶ。
+ * 反映する場合、予定中は元の募集を残して両側の表示枚数だけを差し引く。
+ * 完了時にのみ募集を更新するため、予定の編集・取り消しでも元に戻せる。
  *
  * 旧版で作成した共有の交換予定（thread_id がある予定）は引き続き双方で完了できる。
  * 行は作った人（user_id）の向きで持ち、相手（partner_user_id）には譲・求を入れ替えて見せる。
@@ -19,8 +19,16 @@ declare(strict_types=1);
 function ensure_trade_plans_table(PDO $pdo): void {
     static $done = false;
     if ($done) return;
-    $done = true;
-    $pdo->exec("CREATE TABLE IF NOT EXISTS trade_plans (
+    $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    $getColumns = static function () use ($pdo, $mysql): array {
+        if ($mysql) {
+            if (!$pdo->query("SHOW TABLES LIKE 'trade_plans'")->fetchColumn()) return [];
+            return $pdo->query('SHOW COLUMNS FROM trade_plans')->fetchAll(PDO::FETCH_COLUMN);
+        }
+        return $pdo->query('PRAGMA table_info(trade_plans)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    };
+    $columns = $getColumns();
+    if (!$columns) $pdo->exec("CREATE TABLE IF NOT EXISTS trade_plans (
         id CHAR(32) NOT NULL PRIMARY KEY,
         user_id BIGINT NOT NULL,
         partner_user_id BIGINT,
@@ -40,8 +48,10 @@ function ensure_trade_plans_table(PDO $pdo): void {
         created_at BIGINT NOT NULL,
         updated_at BIGINT NOT NULL
     )");
-    // 郵送の進み具合（発送・到着・追跡番号）。先行版のテーブルには無いので足す（既にあれば失敗するだけ）
-    foreach (['shipped_at BIGINT', 'received_at BIGINT', "tracking VARCHAR(40) NOT NULL DEFAULT ''", 'share_images INTEGER NOT NULL DEFAULT 1',
+    // MySQL の DDL は暗黙にコミットするため、足りない列だけを更新時に用意する。
+    if (!$columns) $columns = $getColumns();
+    foreach (['reflect_listing INTEGER', 'peer_reflect_listing INTEGER',
+        'shipped_at BIGINT', 'received_at BIGINT', "tracking VARCHAR(40) NOT NULL DEFAULT ''", 'share_images INTEGER NOT NULL DEFAULT 1',
         // 共有の交換予定（相手側の設定・進み具合・確認と、どちらが消したか）
         'thread_id BIGINT', 'revision INTEGER NOT NULL DEFAULT 1', 'edited_by BIGINT',
         'owner_confirmed INTEGER', 'peer_confirmed INTEGER', 'peer_share_images INTEGER NOT NULL DEFAULT 1',
@@ -51,8 +61,16 @@ function ensure_trade_plans_table(PDO $pdo): void {
         'owner_want_applied_at BIGINT', 'peer_want_applied_at BIGINT',
         'peer_shipped_at BIGINT', 'peer_received_at BIGINT', "peer_tracking VARCHAR(40) NOT NULL DEFAULT ''",
         'owner_hidden INTEGER NOT NULL DEFAULT 0', 'peer_hidden INTEGER NOT NULL DEFAULT 0'] as $column) {
-        try { $pdo->exec('ALTER TABLE trade_plans ADD COLUMN ' . $column); } catch (Throwable $e) { /* 既にある */ }
+        $name = explode(' ', $column, 2)[0];
+        if (in_array($name, $columns, true)) continue;
+        try { $pdo->exec('ALTER TABLE trade_plans ADD COLUMN ' . $column); }
+        catch (PDOException $e) { if (!in_array($name, $getColumns(), true)) throw $e; }
     }
+    $done = true;
+}
+
+function plan_reflects(array $plan, bool $owner = true): bool {
+    return (bool)($plan[$owner ? 'reflect_listing' : 'peer_reflect_listing'] ?? true);
 }
 
 function plan_is_shared(array $row): bool {
@@ -96,6 +114,7 @@ function trade_plan_public(array $row, ?int $viewer = null, ?PDO $pdo = null): a
         'received_at' => $side('received_at') !== null ? (int)$side('received_at') : null,
         'tracking' => (string)($side('tracking') ?? ''),
         'share_images' => (int)($side('share_images') ?? 1) === 1,
+        'reflect_listing' => plan_reflects($row, $owner),
         'shared' => $shared,
         'mine' => $owner,
         'thread_id' => $shared ? (int)$row['thread_id'] : null,
@@ -154,30 +173,100 @@ function plan_commitments(PDO $pdo, int $uid, string $exceptPlanId = ''): array 
     return $committed;
 }
 
-/** 複数ユーザー分をまとめて取得する（募集一覧の残り表示用）。user_id => [catalog_id => 枚数] */
+/**
+ * 公開表示向け。実在庫の予約（plan_commitments）とは別に、反映する予定の譲・求を集計する。
+ * 共有の旧予定は見る人に合わせて譲・求、反映の設定、発送済みの判定を入れ替える。
+ */
 function plans_commitments_map(PDO $pdo, array $uids): array {
-    $uids = array_values(array_unique(array_map('intval', $uids)));
     if (!$uids) return [];
     ensure_trade_plans_table($pdo);
-    $placeholders = implode(', ', array_fill(0, count($uids), '?'));
-    $stmt = $pdo->prepare("SELECT user_id, partner_user_id, thread_id, give, want, owner_give_applied_at, peer_give_applied_at FROM trade_plans WHERE status = 'planned'
-        AND (user_id IN ($placeholders) OR (thread_id IS NOT NULL AND partner_user_id IN ($placeholders)))");
-    $stmt->execute([...$uids, ...$uids]);
     $map = [];
-    $wanted = array_flip($uids);
-    foreach ($stmt->fetchAll() as $row) {
-        $sides = [[(int)$row['user_id'], 'give', 'owner_give_applied_at']];
-        if ($row['thread_id'] !== null && $row['partner_user_id'] !== null) $sides[] = [(int)$row['partner_user_id'], 'want', 'peer_give_applied_at'];
-        foreach ($sides as [$uid, $column, $appliedColumn]) {
-            if ($row[$appliedColumn] !== null) continue; // 発送済みの分は予約しない
-            if (!isset($wanted[$uid])) continue;
-            foreach (json_decode($row[$column], true, 512, JSON_THROW_ON_ERROR) as $card) {
-                $id = (int)$card['catalog_id'];
-                $map[$uid][$id] = ($map[$uid][$id] ?? 0) + (int)$card['quantity'];
+    foreach (array_chunk(array_unique(array_map('intval', $uids)), 400) as $batch) {
+        $marks = implode(',', array_fill(0, count($batch), '?'));
+        $wanted = array_flip($batch);
+        $stmt = $pdo->prepare("SELECT user_id, partner_user_id, thread_id, give, want,
+            reflect_listing, peer_reflect_listing, owner_give_applied_at, peer_give_applied_at,
+            owner_want_applied_at, peer_want_applied_at FROM trade_plans WHERE status = 'planned'
+            AND (user_id IN ($marks) OR (thread_id IS NOT NULL AND partner_user_id IN ($marks)))");
+        $stmt->execute([...$batch, ...$batch]);
+        while ($row = $stmt->fetch()) {
+            $shared = plan_is_shared($row);
+            foreach ($shared ? [true, false] : [true] as $owner) {
+                $uid = (int)$row[$owner ? 'user_id' : 'partner_user_id'];
+                if (!isset($wanted[$uid]) || !plan_reflects($row, $owner)) continue;
+                foreach (['give', 'want'] as $side) {
+                    $applied = ($owner ? 'owner_' : 'peer_') . $side . '_applied_at';
+                    // 旧版と共有予定は発送・受領のたびに募集の原本も更新済み。
+                    if (($shared || $row['reflect_listing'] === null) && $row[$applied] !== null) continue;
+                    $column = $owner ? $side : ($side === 'give' ? 'want' : 'give');
+                    foreach (json_decode($row[$column], true, 512, JSON_THROW_ON_ERROR) as $card) {
+                        $id = (int)$card['catalog_id'];
+                        $map[$uid][$side][$id] = ($map[$uid][$side][$id] ?? 0) + (int)$card['quantity'];
+                    }
+                }
             }
         }
     }
     return $map;
+}
+
+/** 募集主だけが編集用の元枚数を受け取る。ほかの人には残りと対応画像だけを返す。 */
+function listing_with_plans(array $listing, array $committed, bool $owner = false): array {
+    foreach (['give', 'want'] as $side) {
+        $cards = [];
+        foreach ($listing[$side] as $card) {
+            $qty = (int)($committed[$side][(int)$card['catalog_id']] ?? 0);
+            unset($card['committed']);
+            if ($owner) {
+                if ($qty > 0) $card['committed'] = $qty;
+            } else {
+                $card['quantity'] = (int)$card['quantity'] - $qty;
+                if ($card['quantity'] <= 0) continue;
+            }
+            $cards[] = $card;
+        }
+        $listing[$side] = $cards;
+    }
+    if (!$owner && isset($listing['image_ids'])) {
+        $listing['image_ids'] = array_values(array_intersect($listing['image_ids'], array_column($listing['give'], 'catalog_id')));
+    }
+    return $listing;
+}
+
+// 募集に残している予定も実在庫は予約する。表示枚数とは独立に上限を求める。
+function unreserved_limits(PDO $pdo, int $uid, string $except = ''): array {
+    $reserved = plan_commitments($pdo, $uid, $except);
+    if (!$reserved) return [];
+    $stmt = $pdo->prepare('SELECT catalog_id, SUM(quantity) AS qty FROM holdings WHERE user_id = ? GROUP BY catalog_id');
+    $stmt->execute([$uid]);
+    $qty = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+    $limits = [];
+    foreach ($reserved as $id => $count) $limits[$id] = max(0, (int)($qty[$id] ?? 0) - $count);
+    return $limits;
+}
+
+function check_reserved_stock(PDO $pdo, int $uid, array $cards, string $except = ''): void {
+    if (!$cards) return;
+    $limits = unreserved_limits($pdo, $uid, $except);
+    foreach ($cards as $card) {
+        if ((int)$card['quantity'] > ($limits[(int)$card['catalog_id']] ?? PHP_INT_MAX)) {
+            $pdo->rollBack();
+            json_out(['error' => 'trade_reserved'], 409);
+        }
+    }
+}
+
+/** 募集から実際に交換に使える範囲。予定を確定してから作成済みの QR を読む場合も再検証する。 */
+function exchangeable_listing(PDO $pdo, int $uid, array $listing): array {
+    $available = listing_with_plans($listing, plans_commitments_map($pdo, [$uid])[$uid] ?? []);
+    $limits = unreserved_limits($pdo, $uid);
+    $give = [];
+    foreach ($available['give'] as $card) {
+        $card['quantity'] = min($card['quantity'], $limits[(int)$card['catalog_id']] ?? PHP_INT_MAX);
+        if ($card['quantity'] > 0) $give[] = $card;
+    }
+    $available['give'] = $give;
+    return $available;
 }
 
 /**
@@ -194,18 +283,21 @@ function decrement_listing(PDO $pdo, int $uid, array $giveSel, array $wantSel): 
     $row = $stmt->fetch();
     if (!$row) return;
     $payload = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
+    $changed = false;
     foreach (['give' => $giveSel, 'want' => $wantSel] as $side => $selection) {
         if (!$selection) continue;
         $spent = array_column($selection, 'quantity', 'catalog_id');
         foreach ($payload[$side] as &$card) {
             $id = (int)$card['catalog_id'];
             if (isset($spent[$id])) {
+                $changed = true;
                 $card['quantity'] = max(0, (int)$card['quantity'] - (int)$spent[$id]);
             }
         }
         unset($card);
         $payload[$side] = array_values(array_filter($payload[$side], fn($card) => (int)$card['quantity'] > 0));
     }
+    if (!$changed) return;
     $token = $row['token'];
     if (!$payload['give'] && !$payload['want']) {
         $pdo->prepare('DELETE FROM trade_listing_images WHERE listing_token = ?')->execute([$token]);
@@ -225,16 +317,16 @@ function decrement_listing(PDO $pdo, int $uid, array $giveSel, array $wantSel): 
  * give 側は所持から取り除き、want 側は所持に足す。募集はその分だけ減らす。
  * 呼び出し側のトランザクションの中で呼ぶこと（反映済みの欄は呼び出し側で確かめる）。
  */
-function apply_plan_give(PDO $pdo, int $uid, array $cards): void {
+function apply_plan_give(PDO $pdo, int $uid, array $cards, bool $reflect): void {
     if (!$cards) return;
     remove_trade_holdings($pdo, $uid, $cards);
-    decrement_listing($pdo, $uid, $cards, []);
+    if ($reflect) decrement_listing($pdo, $uid, $cards, []);
 }
 
-function apply_plan_want(PDO $pdo, int $uid, array $cards): void {
+function apply_plan_want(PDO $pdo, int $uid, array $cards, bool $reflect): void {
     if (!$cards) return;
     apply_collection_items($pdo, $uid, $cards);
-    decrement_listing($pdo, $uid, [], $cards);
+    if ($reflect) decrement_listing($pdo, $uid, [], $cards);
 }
 
 /** 予定の譲・求（作った人の向きの行から出す） */
@@ -308,10 +400,16 @@ function save_trade_plan(PDO $pdo, int $uid, array $body): never {
     }
     $partnerUserId = filter_var($body['partner_user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     // 共有は旧版で作成した予定だけ。新しい予定は作成者だけが管理する。
+    if (array_key_exists('reflect_listing', $body) && !is_bool($body['reflect_listing'])) json_out(['error'=>'invalid_trade'], 400);
+    require_once __DIR__ . '/holdings-write.php';
+    $pdo->beginTransaction();
+    lock_collection($pdo, $uid);
     $existing = null;
     $isOwner = true;
     if ($id !== '') {
-        [$existing, $isOwner] = plan_for_user($pdo, $id, $uid);
+        [$existing, $isOwner] = plan_for_user($pdo, $id, $uid, true);
+        if ($existing['status'] !== 'planned') json_out(['error'=>'plan_unavailable'], 409);
+        if (isset($body['revision']) && (int)$body['revision'] !== (int)$existing['revision']) json_out(['error'=>'plan_changed'], 409);
         if (!plan_is_shared($existing) && !$isOwner) json_out(['error' => 'plan_unavailable'], 404);
         // 発送・到着で所持へ反映済みの分がある予定は、内容を変えられない（記録を取り消してから）
         if (plan_any_applied($existing)) json_out(['error' => 'plan_already_applied'], 409);
@@ -348,6 +446,7 @@ function save_trade_plan(PDO $pdo, int $uid, array $body): never {
     }
     $now = time();
     $shareImages = ($body['share_images'] ?? true) !== false ? 1 : 0;
+    $reflect = (int)($body['reflect_listing'] ?? plan_reflects($existing ?? [], $isOwner));
     // 行は作った人の向きで持つ（相手側の編集は入れ替えて保存する）
     [$ownerGive, $ownerWant] = $isOwner ? [$give, $want] : [$want, $give];
     $giveJson = json_encode($ownerGive, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
@@ -355,33 +454,36 @@ function save_trade_plan(PDO $pdo, int $uid, array $body): never {
     if ($existing && plan_is_shared($existing)) {
         // 内容が変わったら、ふたりの「受け渡し完了」は取り消す（新しい内容で確かめ直す）
         $stmt = $pdo->prepare('UPDATE trade_plans SET partner_name = ?, partner_contact = ?, meet_date = ?, meet_time = ?, place = ?, note = ?,
-            give = ?, want = ?, ' . ($isOwner ? 'share_images' : 'peer_share_images') . ' = ?, revision = revision + 1, edited_by = ?,
+            give = ?, want = ?, ' . ($isOwner ? 'share_images' : 'peer_share_images') . ' = ?,
+            ' . ($isOwner ? 'reflect_listing' : 'peer_reflect_listing') . ' = ?, revision = revision + 1, edited_by = ?,
             owner_confirmed = NULL, peer_confirmed = NULL, owner_handover = NULL, peer_handover = NULL, updated_at = ?
             WHERE id = ? AND revision = ? AND status = \'planned\'');
         $stmt->execute([$partnerName, $contact, $date === '' ? null : $date, $time === '' ? null : $time, $place, $note,
-            $giveJson, $wantJson, $shareImages, $uid, $now, $id, (int)$existing['revision']]);
+            $giveJson, $wantJson, $shareImages, $reflect, $uid, $now, $id, (int)$existing['revision']]);
         if (!$stmt->rowCount()) json_out(['error' => 'plan_changed'], 409);
         require_once __DIR__ . '/trade-shared-plans.php';
         sync_shared_plan_exchange($pdo, $id);
+        $pdo->commit();
         $row = plan_for_user($pdo, $id, $uid)[0];
         json_out(['ok' => true, 'id' => $id, 'plan' => trade_plan_public($row, $uid, $pdo)]);
     }
     if ($id === '') {
         $id = bin2hex(random_bytes(16));
         $pdo->prepare('INSERT INTO trade_plans (id, user_id, partner_user_id, partner_name, partner_contact,
-            meet_date, meet_time, place, note, give, want, status, share_images, edited_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'planned\', ?, ?, ?, ?)')
+            meet_date, meet_time, place, note, give, want, status, share_images, reflect_listing, edited_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'planned\', ?, ?, ?, ?, ?)')
             ->execute([$id, $uid, $partnerUserId ?: null, $partnerName, $contact,
-                $date === '' ? null : $date, $time === '' ? null : $time, $place, $note, $giveJson, $wantJson, $shareImages, $uid, $now, $now]);
+                $date === '' ? null : $date, $time === '' ? null : $time, $place, $note, $giveJson, $wantJson, $shareImages, $reflect, $uid, $now, $now]);
     } else {
         $stmt = $pdo->prepare('UPDATE trade_plans SET partner_user_id = ?, partner_name = ?, partner_contact = ?,
-            meet_date = ?, meet_time = ?, place = ?, note = ?, give = ?, want = ?, share_images = ?, updated_at = ?
+            meet_date = ?, meet_time = ?, place = ?, note = ?, give = ?, want = ?, share_images = ?, reflect_listing = ?, revision = revision + 1, exchange_token = NULL, updated_at = ?
             WHERE id = ? AND user_id = ? AND status = \'planned\'');
         $stmt->execute([$partnerUserId ?: null, $partnerName, $contact,
-            $date === '' ? null : $date, $time === '' ? null : $time, $place, $note, $giveJson, $wantJson, $shareImages, $now, $id, $uid]);
+            $date === '' ? null : $date, $time === '' ? null : $time, $place, $note, $giveJson, $wantJson, $shareImages, $reflect, $now, $id, $uid]);
         if (!$stmt->rowCount()) json_out(['error' => 'plan_unavailable'], 404);
     }
     $row = plan_for_user($pdo, $id, $uid)[0];
+    $pdo->commit();
     json_out(['ok' => true, 'id' => $id, 'plan' => trade_plan_public($row, $uid, $pdo)]);
 }
 
@@ -389,18 +491,20 @@ function cancel_trade_plan(PDO $pdo, int $uid, array $body): never {
     ensure_trade_plans_table($pdo);
     // 共有の予定は、どちらが取り消してもふたりの予定が取り消しになる
     $id = plan_id($body);
-    [$existing] = plan_for_user($pdo, $id, $uid);
+    $pdo->beginTransaction();
+    [$existing] = plan_for_user($pdo, $id, $uid, true);
     if (plan_any_applied($existing)) json_out(['error' => 'plan_already_applied'], 409);
     $stmt = $pdo->prepare("UPDATE trade_plans SET status = 'cancelled', edited_by = ?, updated_at = ? WHERE id = ? AND status = 'planned'");
     $stmt->execute([$uid, time(), $id]);
     if (!$stmt->rowCount()) json_out(['error' => 'plan_unavailable'], 404);
+    $pdo->commit();
     json_out(['ok' => true]);
 }
 
 /**
  * 郵送の進み具合を記録し、確定した予定では自分の分だけ所持と募集へ反映する。
  * step: shipped（自分が発送＝自分の譲を取り除く）/ received（相手から到着＝自分の求を足す）、
- * on=false で取り消す（反映も戻す。募集の枚数は戻さないので、必要なら募集を編集する）。
+ * on=false で取り消す（反映も戻す。旧版・共有予定では募集の原本は戻さない）。
  * 共有の予定は提案に合意（ふたりとも）してから反映する。合意前に記録した分は、合意したときに反映される。
  */
 function progress_trade_plan(PDO $pdo, int $uid, array $body): never {
@@ -437,7 +541,9 @@ function progress_trade_plan(PDO $pdo, int $uid, array $body): never {
         $params = [$now, $now];
         if ($step === 'shipped') { $sets .= ", " . ($isOwner ? '' : 'peer_') . "tracking = ?"; $params[] = $tracking; }
         if ($agreed && !$wasApplied && $myCards) {
-            if ($step === 'shipped') apply_plan_give($pdo, $uid, $myCards); else apply_plan_want($pdo, $uid, $myCards);
+            $reflectNow = ($shared || $plan['reflect_listing'] === null) && plan_reflects($plan, $isOwner);
+            if ($step === 'shipped') apply_plan_give($pdo, $uid, $myCards, $reflectNow);
+            else apply_plan_want($pdo, $uid, $myCards, $reflectNow);
             $sets .= ", $appliedColumn = ?";
             $params[] = $now;
             $applied = true;
@@ -449,7 +555,7 @@ function progress_trade_plan(PDO $pdo, int $uid, array $body): never {
         $params = [$now];
         if ($step === 'shipped') { $sets .= ", " . ($isOwner ? '' : 'peer_') . "tracking = ''"; }
         if ($wasApplied && $myCards) {
-            // 記録を取り消したら、所持も戻す（募集の枚数は戻せないためそのまま）
+            // 記録を取り消したら、所持も戻す（予定中の募集の差し引きは継続）
             if ($step === 'shipped') apply_collection_items($pdo, $uid, $myCards); else remove_trade_holdings($pdo, $uid, $myCards);
             $sets .= ", $appliedColumn = NULL";
             $applied = true;
@@ -468,6 +574,7 @@ function progress_trade_plan(PDO $pdo, int $uid, array $body): never {
             require_once __DIR__ . '/trade-shared-plans.php';
             finalize_shared_plan($pdo, $row);
         } else {
+            if ((int)$row['reflect_listing'] === 1) decrement_listing($pdo, $uid, ...plan_cards($row));
             $pdo->prepare("UPDATE trade_plans SET status = 'done', updated_at = ? WHERE id = ?")->execute([$now, $id]);
         }
         $done = true;
@@ -481,17 +588,21 @@ function progress_trade_plan(PDO $pdo, int $uid, array $body): never {
 function delete_trade_plan(PDO $pdo, int $uid, array $body): never {
     ensure_trade_plans_table($pdo);
     $id = plan_id($body);
-    [$row, $isOwner] = plan_for_user($pdo, $id, $uid);
+    $pdo->beginTransaction();
+    [$row, $isOwner] = plan_for_user($pdo, $id, $uid, true);
+    if ($row['status'] === 'planned' && plan_any_applied($row)) json_out(['error' => 'plan_already_applied'], 409);
     if (plan_is_shared($row)) {
         // 共有の予定は自分の一覧から外すだけ（予定中は相手のものでもあるので、先に取り消してもらう）
         if ($row['status'] === 'planned') json_out(['error' => 'plan_shared_active'], 409);
         $pdo->prepare('UPDATE trade_plans SET ' . ($isOwner ? 'owner_hidden' : 'peer_hidden') . ' = 1 WHERE id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM trade_plans WHERE id = ? AND owner_hidden = 1 AND peer_hidden = 1')->execute([$id]);
+        $pdo->commit();
         json_out(['ok' => true]);
     }
     $stmt = $pdo->prepare('DELETE FROM trade_plans WHERE id = ? AND user_id = ?');
     $stmt->execute([$id, $uid]);
     if (!$stmt->rowCount()) json_out(['error' => 'plan_unavailable'], 404);
+    $pdo->commit();
     json_out(['ok' => true]);
 }
 
@@ -517,8 +628,10 @@ function complete_trade_plan(PDO $pdo, int $uid, array $body): never {
     }
     [$give, $want] = plan_cards($plan);
     // 発送・到着の記録で反映済みの面は、二度反映しない
-    if ($plan['owner_give_applied_at'] === null) apply_plan_give($pdo, $uid, $give);
-    if ($plan['owner_want_applied_at'] === null) apply_plan_want($pdo, $uid, $want);
+    $legacy = $plan['reflect_listing'] === null;
+    if ($plan['owner_give_applied_at'] === null) apply_plan_give($pdo, $uid, $give, $legacy);
+    if ($plan['owner_want_applied_at'] === null) apply_plan_want($pdo, $uid, $want, $legacy);
+    if (!$legacy && plan_reflects($plan)) decrement_listing($pdo, $uid, $give, $want);
     $now = time();
     $pdo->prepare("UPDATE trade_plans SET status = 'done', owner_give_applied_at = COALESCE(owner_give_applied_at, ?),
         owner_want_applied_at = COALESCE(owner_want_applied_at, ?), updated_at = ? WHERE id = ?")

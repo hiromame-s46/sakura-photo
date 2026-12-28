@@ -20,8 +20,7 @@ function mountTrade(view) {
   let tradeWizardStep = 1;
   let tradeWizardActive = false;
   const tradeWizardMedia = window.matchMedia('(max-width: 899px)');
-  const tradeStepNames = ['譲れる写真', '欲しい写真', '受渡し方法', '公開設定'];
-  let pendingGiveConfirmation = false;
+  const tradeStepNames = ['譲る写真', '求める写真', '受渡し方法', '公開設定'];
   let contactSave = Promise.resolve();
   const draftKey = 'pv_trade_draft_' + state.user?.id;
   const planDraftKey = 'pv_plan_draft_' + state.user?.id;
@@ -214,7 +213,7 @@ function mountTrade(view) {
       trade_reserved: '別の交換予定で確定している枚数を除くと、譲れる枚数が足りません。予定の枚数を見直してください。',
       trade_plan_conflict: '交換予定で確定している写真が含まれています。交換予定を見直してください。',
       plan_unavailable: 'この交換予定は使えません。一覧を更新してください。',
-      plan_changed: '相手が先に交換予定を変えました。開き直して内容を確かめてください。',
+      plan_changed: '交換予定が更新されました。開き直して内容を確かめてください。',
       plan_shared_confirm: '共有の交換予定は、交換予定を開いて合意し、受け渡し完了を押すか、郵送の記録で確定してください。',
       plan_already_applied: '発送・到着を記録して所持へ反映済みの予定は、編集・取り消しができません。記録を取り消してから直してください。',
       plan_not_agreed: 'まだ合意がそろっていない提案です。ふたりとも合意してから受け渡し完了を押してください。',
@@ -321,16 +320,29 @@ function mountTrade(view) {
     }
   }
 
+  // 本人だけが編集に使う元枚数を持つ。募集カード、共有文、画像、QR では予定分を除く。
+  function availableListing(listing) {
+    const result = { ...listing };
+    for (const side of ['give', 'want']) {
+      result[side] = listing[side].map(({ committed, ...card }) => ({
+        ...card, quantity: Number(card.quantity) - Number(committed || 0),
+      })).filter(card => card.quantity > 0);
+    }
+    const ids = new Set(result.give.map(card => Number(card.catalog_id)));
+    result.image_ids = (listing.image_ids || []).filter(id => ids.has(Number(id)));
+    return result;
+  }
+
   function matchingPhotos(listing) {
     const own = board.own;
     const sameHandoff = own && !own.paused && ((listingModes(own).includes('mail') && listingModes(listing).includes('mail')) ||
       (hasLive(own) && hasLive(listing) && listingDates(own).some(day => listingDates(listing).includes(day)) && textMatches(own.venue, listing.venue) && textMatches(listing.venue, own.venue)));
-    const listedWant = new Map((sameHandoff ? own.want : []).map(card => [Number(card.catalog_id), Number(card.quantity)]));
-    const listedGive = new Map((sameHandoff ? own.give : []).map(card => [Number(card.catalog_id), Number(card.quantity)]));
+    const listedWant = new Map((sameHandoff ? own.want : []).map(card => [Number(card.catalog_id), Math.max(0, Number(card.quantity) - Number(card.committed || 0))]));
+    const listedGive = new Map((sameHandoff ? own.give : []).map(card => [Number(card.catalog_id), Math.max(0, Number(card.quantity) - Number(card.committed || 0))]));
     const receive = listing.give.map(card => {
       const id = Number(card.catalog_id);
       const available = Math.max(0, Number(card.quantity) - Number(card.committed || 0));
-      return { ...card, quantity: Math.min(available, Math.max(wishes.get(id)?.quantity || 0, listedWant.get(id) || 0)) };
+      return { ...card, quantity: Math.min(available, listedWant.get(id) ?? (wishes.get(id)?.quantity || 0)) };
     }).filter(card => card.quantity > 0);
     const offer = listing.want.map(card => {
       const id = Number(card.catalog_id);
@@ -356,7 +368,7 @@ function mountTrade(view) {
     for (const [kind, members] of kinds) {
       const rows = [...members].map(([member, list]) => {
         list.sort((a, b) => (POSE_ORDER.indexOf(a.pose) + 9) % 9 - (POSE_ORDER.indexOf(b.pose) + 9) % 9);
-        const poses = list.map(card => card.pose + (Number(card.quantity) > 1 ? '×' + card.quantity : '')).join('・');
+        const poses = list.map(card => card.pose + (side === 'give' && Number(card.quantity) > 1 ? '×' + card.quantity : '')).join('・');
         const priority = side === 'want' && list.some(card => card.priority) ? '（優先）' : '';
         return member + ' ' + poses + priority;
       });
@@ -456,565 +468,188 @@ function mountTrade(view) {
       image.src = url;
     });
   }
-  function wrapTradeText(ctx, text, maxWidth) {
-    const lines = [];
-    for (const paragraph of String(text).split('\n')) {
-      let line = '';
-      for (const ch of paragraph) {
-        if (line && ctx.measureText(line + ch).width > maxWidth) {
-          lines.push(line);
-          line = ch;
-        } else {
-          line += ch;
-        }
-      }
-      lines.push(line);
-    }
-    return lines;
-  }
-  function ellipsizeTradeText(ctx, text, maxWidth) {
-    const chars = [...String(text)];
-    if (ctx.measureText(text).width <= maxWidth) return text;
-    while (chars.length && ctx.measureText(chars.join('').replace(/。$/, '') + '…').width > maxWidth) chars.pop();
-    return chars.join('').replace(/。$/, '') + '…';
-  }
-  function fitTradeLines(lines, max, ctx, maxWidth) {
-    if (lines.length <= max) return lines;
-    const kept = lines.slice(0, max);
-    kept[max - 1] = ctx && maxWidth
-      ? ellipsizeTradeText(ctx, kept[max - 1] + '…', maxWidth)
-      : kept[max - 1].replace(/。$/, '') + '…';
-    return kept;
-  }
-  function roundRectPath(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-  function drawListingPages(listing, photosById, iconImage, mode = 'member') {
-    const width = 1080;
-    const pad = 64;
-    const contentWidth = width - pad * 2;
-    const maxHeight = 2000;
-    const edge = 56;
-    const family = getComputedStyle(document.body).fontFamily || 'sans-serif';
-    const font = (size, weight = 400) => weight + ' ' + size + 'px ' + family;
-    const probe = tradeElement('div');
-    probe.style.cssText = 'position:absolute;visibility:hidden;'
-      + 'color:var(--color-text-primary);background-color:var(--color-background-card);'
-      + 'border-color:var(--color-border);outline-color:var(--color-text-secondary);'
-      + 'text-decoration-color:var(--color-accent);caret-color:var(--color-accent-soft);'
-      + 'column-rule-color:var(--color-text-accent);';
-    document.body.append(probe);
-    const pc = getComputedStyle(probe);
-    const colors = {
-      text: pc.color, bg: pc.backgroundColor, border: pc.borderColor,
-      sub: pc.outlineColor, accent: pc.textDecorationColor,
-      accentSoft: pc.caretColor, accentText: pc.columnRuleColor,
-    };
-    probe.remove();
-    const measure = document.createElement('canvas').getContext('2d');
-    const blocks = [];
-    const addBlock = (h, draw, keepNext = false) => blocks.push({ h, draw, keepNext });
-    const textBlock = (text, size, { color = colors.text, weight = 400, lineHeight = Math.round(size * 1.45) } = {}) => {
-      measure.font = font(size, weight);
-      const lines = wrapTradeText(measure, text, contentWidth);
-      addBlock(lines.length * lineHeight, (c, top) => {
-        c.font = font(size, weight);
-        c.fillStyle = color;
-        lines.forEach((line, i) => c.fillText(line, pad, top + size + i * lineHeight));
-      });
-    };
-    addBlock(46, (c, top) => {
-      c.font = font(28, 700);
-      c.fillStyle = colors.accent;
-      c.fillText('櫻フォト トレード募集', pad, top + 30);
-    });
-    addBlock(116, (c, top) => {
-      c.fillStyle = colors.accentSoft;
-      c.beginPath();
-      c.arc(pad + 44, top + 44, 44, 0, Math.PI * 2);
-      c.fill();
-      if (iconImage) {
-        c.save();
-        c.beginPath();
-        c.arc(pad + 44, top + 44, 44, 0, Math.PI * 2);
-        c.clip();
-        const scale = Math.max(88 / iconImage.naturalWidth, 88 / iconImage.naturalHeight);
-        const sw = 88 / scale;
-        const sh = 88 / scale;
-        c.drawImage(iconImage, (iconImage.naturalWidth - sw) / 2, (iconImage.naturalHeight - sh) / 2, sw, sh, pad, top, 88, 88);
-        c.restore();
-      } else {
-        c.fillStyle = colors.accentText;
-        c.font = font(40, 700);
-        c.textAlign = 'center';
-        c.fillText([...(listing.alias || '？').trim()][0] || '？', pad + 44, top + 59);
-        c.textAlign = 'left';
-      }
-      c.fillStyle = colors.text;
-      c.font = font(42, 700);
-      c.fillText(ellipsizeTradeText(c, listing.alias, contentWidth - 108), pad + 108, top + 42);
-      c.fillStyle = colors.sub;
-      c.font = font(32);
-      if (listing.contact) c.fillText(ellipsizeTradeText(c, '@' + listing.contact, contentWidth - 108), pad + 108, top + 84);
-    });
-    textBlock(listingModes(listing).map(mode => mode === 'live' ? '手渡し' : '郵送').join('・'), 30, { color: colors.sub });
-    if (hasLive(listing)) {
-      textBlock([dateLabel(listing), listing.event, listing.venue].filter(Boolean).join(' ・ '), 34, { weight: 700 });
-    }
-    // 譲・求は表形式で描く（行=メンバー×衣装、列=ポーズ）。メンバー見出しは帯として結合し、衣装ごとに繰り返さない
-    const poseOrder = ['ヨリ', 'チュウ', 'ヒキ', '座り'];
-    const labelW = 356;
-    const section = (label, entries) => {
-      if (!entries.length) return;
-      addBlock(64, (c, top) => {
-        c.fillStyle = colors.accent;
-        c.fillRect(pad, top + 8, 8, 40);
-        c.fillStyle = colors.text;
-        c.font = font(40, 700);
-        c.fillText(label + ' ' + entries.length + '種', pad + 24, top + 46);
-      }, true);
-      const groups = tradePhotoGroups(entries);
-      const extraPoses = [];
-      for (const card of entries) {
-        if (!poseOrder.includes(card.pose) && !extraPoses.includes(card.pose)) extraPoses.push(card.pose);
-      }
-      const poses = [...poseOrder, ...extraPoses];
-      const poseW = Math.floor((contentWidth - labelW) / poses.length);
-      const tableW = labelW + poseW * poses.length;
-      const x0 = pad;
-      const x1 = pad + tableW;
-      const colCenter = i => x0 + labelW + poseW * i + poseW / 2;
-      const drawGrid = (c, top, h, topLine = false) => {
-        c.strokeStyle = colors.border;
-        c.lineWidth = 2;
-        c.beginPath();
-        if (topLine) {
-          c.moveTo(x0, top);
-          c.lineTo(x1, top);
-        }
-        c.moveTo(x0, top + h);
-        c.lineTo(x1, top + h);
-        c.moveTo(x0, top);
-        c.lineTo(x0, top + h);
-        c.moveTo(x1, top);
-        c.lineTo(x1, top + h);
-        for (let i = 0; i <= poses.length; i++) {
-          const x = x0 + labelW + poseW * i;
-          c.moveTo(x, top);
-          c.lineTo(x, top + h);
-        }
-        c.stroke();
-        c.lineWidth = 1;
-      };
-      const headBlock = {
-        h: 58,
-        keepNext: true,
-        draw: (c, top) => {
-          c.fillStyle = colors.sub;
-          c.font = font(27, 700);
-          c.fillText('衣装', x0 + 14, top + 39);
-          c.fillStyle = colors.text;
-          c.font = font(30, 700);
-          c.textAlign = 'center';
-          poses.forEach((pose, i) => c.fillText(pose, colCenter(i), top + 40));
-          c.textAlign = 'left';
-          drawGrid(c, top, 58, true);
-        },
-      };
-      blocks.push(headBlock);
-      for (const member of groups) {
-        const bandBlock = {
-          h: 58,
-          keepNext: true,
-          repeat: [headBlock],
-          draw: (c, top) => {
-            c.fillStyle = colors.accentSoft;
-            c.fillRect(x0, top, tableW, 58);
-            c.fillStyle = colors.text;
-            c.font = font(34, 700);
-            const nameLine = fitTradeLines(wrapTradeText(c, member.name, tableW - 28), 1, c, tableW - 28);
-            c.fillText(nameLine[0], x0 + 14, top + 41);
-            drawGrid(c, top, 58);
-          },
-        };
-        blocks.push(bandBlock);
-        for (const group of member.kinds) {
-          measure.font = font(27, 700);
-          const kindLines = fitTradeLines(wrapTradeText(measure, group.kind, labelW - 28), 2, measure, labelW - 28);
-          const hasImage = poses.some(pose => {
-            const card = group.poses.get(pose);
-            return !!card && photosById.has(Number(card.catalog_id));
-          });
-          const rowH = Math.max(92, kindLines.length * 38 + 30, hasImage ? 148 : 0);
-          blocks.push({
-            h: rowH,
-            repeat: [headBlock, bandBlock],
-            draw: (c, top) => {
-              c.fillStyle = colors.text;
-              c.font = font(27, 700);
-              const labelTop = top + (rowH - kindLines.length * 38) / 2;
-              kindLines.forEach((line, i) => c.fillText(line, x0 + 14, labelTop + 29 + i * 38));
-              poses.forEach((pose, i) => {
-                const card = group.poses.get(pose);
-                const cx = colCenter(i);
-                if (!card) {
-                  c.fillStyle = colors.border;
-                  c.font = font(30);
-                  c.textAlign = 'center';
-                  c.fillText('―', cx, top + rowH / 2 + 11);
-                  c.textAlign = 'left';
-                  return;
-                }
-                const image = photosById.get(Number(card.catalog_id));
-                if (image) {
-                  const th = 112;
-                  const tw = Math.round(th * 2 / 3);
-                  const ix = Math.round(cx - tw / 2);
-                  const iy = top + Math.round((rowH - th) / 2);
-                  c.save();
-                  roundRectPath(c, ix, iy, tw, th, 8);
-                  c.clip();
-                  const scale = Math.max(tw / image.naturalWidth, th / image.naturalHeight);
-                  const sw = tw / scale;
-                  const sh = th / scale;
-                  c.drawImage(image, (image.naturalWidth - sw) / 2, (image.naturalHeight - sh) / 2, sw, sh, ix, iy, tw, th);
-                  c.restore();
-                } else {
-                  c.fillStyle = colors.accentText;
-                  c.font = font(48, 700);
-                  c.textAlign = 'center';
-                  c.fillText('○', cx, top + rowH / 2 + 17);
-                  c.textAlign = 'left';
-                }
-                if (Number(card.quantity) >= 2) {
-                  const badge = '×' + card.quantity;
-                  c.font = font(26, 700);
-                  const bw = c.measureText(badge).width + 22;
-                  const bx = x0 + labelW + poseW * (i + 1) - bw - 6;
-                  c.fillStyle = 'rgba(15, 20, 25, 0.78)';
-                  roundRectPath(c, bx, top + 6, bw, 38, 19);
-                  c.fill();
-                  c.fillStyle = '#ffffff';
-                  c.textAlign = 'center';
-                  c.fillText(badge, bx + bw / 2, top + 34);
-                  c.textAlign = 'left';
-                }
-              });
-              drawGrid(c, top, rowH);
-            },
-          });
-        }
-      }
-    };
-    // 衣装ごとの書き出し: 衣装の帯 → メンバーの行（ポーズ列に写真・枚数を並べる）
-    const sectionByKind = (label, entries) => {
-      if (!entries.length) return;
-      addBlock(64, (c, top) => {
-        c.fillStyle = colors.accent;
-        c.fillRect(pad, top + 8, 8, 40);
-        c.fillStyle = colors.text;
-        c.font = font(40, 700);
-        c.fillText(label + ' ' + entries.length + '種', pad + 24, top + 46);
-      }, true);
-      // 衣装 → メンバー → ポーズの階層にまとめる（衣装は帯として結合し、行ごとに繰り返さない）
-      const kindGroups = [];
-      const kindMap = new Map();
-      for (const card of entries) {
-        if (!kindMap.has(card.kind_name)) {
-          const kindGroup = { kind: card.kind_name, members: new Map() };
-          kindMap.set(card.kind_name, kindGroup);
-          kindGroups.push(kindGroup);
-        }
-        const kindGroup = kindMap.get(card.kind_name);
-        if (!kindGroup.members.has(card.member_name)) {
-          kindGroup.members.set(card.member_name, { name: card.member_name, poses: new Map() });
-        }
-        kindGroup.members.get(card.member_name).poses.set(card.pose, card);
-      }
-      const extraPoses = [];
-      for (const card of entries) {
-        if (!poseOrder.includes(card.pose) && !extraPoses.includes(card.pose)) extraPoses.push(card.pose);
-      }
-      const poses = [...poseOrder, ...extraPoses];
-      const poseW = Math.floor((contentWidth - labelW) / poses.length);
-      const tableW = labelW + poseW * poses.length;
-      const x0 = pad;
-      const x1 = pad + tableW;
-      const colCenter = i => x0 + labelW + poseW * i + poseW / 2;
-      const drawGrid = (c, top, h, topLine = false) => {
-        c.strokeStyle = colors.border;
-        c.lineWidth = 2;
-        c.beginPath();
-        if (topLine) {
-          c.moveTo(x0, top);
-          c.lineTo(x1, top);
-        }
-        c.moveTo(x0, top + h);
-        c.lineTo(x1, top + h);
-        c.moveTo(x0, top);
-        c.lineTo(x0, top + h);
-        c.moveTo(x1, top);
-        c.lineTo(x1, top + h);
-        for (let i = 0; i <= poses.length; i++) {
-          const x = x0 + labelW + poseW * i;
-          c.moveTo(x, top);
-          c.lineTo(x, top + h);
-        }
-        c.stroke();
-        c.lineWidth = 1;
-      };
-      const headBlock = {
-        h: 58,
-        keepNext: true,
-        draw: (c, top) => {
-          c.fillStyle = colors.sub;
-          c.font = font(27, 700);
-          c.fillText('メンバー', x0 + 14, top + 39);
-          c.fillStyle = colors.text;
-          c.font = font(30, 700);
-          c.textAlign = 'center';
-          poses.forEach((pose, i) => c.fillText(pose, colCenter(i), top + 40));
-          c.textAlign = 'left';
-          drawGrid(c, top, 58, true);
-        },
-      };
-      blocks.push(headBlock);
-      for (const kindGroup of kindGroups) {
-        const bandBlock = {
-          h: 58,
-          keepNext: true,
-          repeat: [headBlock],
-          draw: (c, top) => {
-            c.fillStyle = colors.accentSoft;
-            c.fillRect(x0, top, tableW, 58);
-            c.fillStyle = colors.text;
-            c.font = font(34, 700);
-            const kindLine = fitTradeLines(wrapTradeText(c, kindGroup.kind, tableW - 28), 1, c, tableW - 28);
-            c.fillText(kindLine[0], x0 + 14, top + 41);
-            drawGrid(c, top, 58);
-          },
-        };
-        blocks.push(bandBlock);
-        for (const member of kindGroup.members.values()) {
-          measure.font = font(27, 700);
-          const nameLines = fitTradeLines(wrapTradeText(measure, member.name, labelW - 28), 2, measure, labelW - 28);
-          const hasImage = poses.some(pose => {
-            const card = member.poses.get(pose);
-            return !!card && photosById.has(Number(card.catalog_id));
-          });
-          const rowH = Math.max(92, nameLines.length * 38 + 30, hasImage ? 148 : 0);
-          blocks.push({
-            h: rowH,
-            repeat: [headBlock, bandBlock],
-            draw: (c, top) => {
-              c.fillStyle = colors.text;
-              c.font = font(27, 700);
-              const labelTop = top + (rowH - nameLines.length * 38) / 2;
-              nameLines.forEach((line, i) => c.fillText(line, x0 + 14, labelTop + 29 + i * 38));
-              poses.forEach((pose, i) => {
-                const card = member.poses.get(pose);
-                const cx = colCenter(i);
-                if (!card) {
-                  c.fillStyle = colors.border;
-                  c.font = font(30);
-                  c.textAlign = 'center';
-                  c.fillText('―', cx, top + rowH / 2 + 11);
-                  c.textAlign = 'left';
-                  return;
-                }
-                const image = photosById.get(Number(card.catalog_id));
-                if (image) {
-                  const th = 112;
-                  const tw = Math.round(th * 2 / 3);
-                  const ix = Math.round(cx - tw / 2);
-                  const iy = top + Math.round((rowH - th) / 2);
-                  c.save();
-                  roundRectPath(c, ix, iy, tw, th, 8);
-                  c.clip();
-                  const scale = Math.max(tw / image.naturalWidth, th / image.naturalHeight);
-                  const sw = tw / scale;
-                  const sh = th / scale;
-                  c.drawImage(image, (image.naturalWidth - sw) / 2, (image.naturalHeight - sh) / 2, sw, sh, ix, iy, tw, th);
-                  c.restore();
-                } else {
-                  c.fillStyle = colors.accentText;
-                  c.font = font(48, 700);
-                  c.textAlign = 'center';
-                  c.fillText('○', cx, top + rowH / 2 + 17);
-                  c.textAlign = 'left';
-                }
-                if (Number(card.quantity) >= 2) {
-                  const badge = '×' + card.quantity;
-                  c.font = font(26, 700);
-                  const bw = c.measureText(badge).width + 22;
-                  const bx = x0 + labelW + poseW * (i + 1) - bw - 6;
-                  c.fillStyle = 'rgba(15, 20, 25, 0.78)';
-                  roundRectPath(c, bx, top + 6, bw, 38, 19);
-                  c.fill();
-                  c.fillStyle = '#ffffff';
-                  c.textAlign = 'center';
-                  c.fillText(badge, bx + bw / 2, top + 34);
-                  c.textAlign = 'left';
-                }
-              });
-              drawGrid(c, top, rowH);
-            },
-          });
-        }
-      }
-    };
-    if (mode === 'kind') {
-      sectionByKind('譲', listing.give);
-      sectionByKind('求', listing.want);
-    } else {
-      section('譲', listing.give);
-      section('求', listing.want);
-    }
-    if (listing.note) {
-      addBlock(52, (c, top) => {
-        c.font = font(30, 700);
-        c.fillStyle = colors.text;
-        c.fillText('メモ', pad, top + 36);
-      }, true);
-      textBlock(listing.note, 30, { lineHeight: 46 });
-    }
-    addBlock(70, (c, top) => {
-      c.strokeStyle = colors.border;
-      c.beginPath();
-      c.moveTo(pad, top + 6);
-      c.lineTo(width - pad, top + 6);
-      c.stroke();
-      c.fillStyle = colors.sub;
-      const url = listingUrl(listing);
-      let urlSize = 25;
-      c.font = font(urlSize);
-      while (urlSize > 14 && c.measureText(url).width > contentWidth) {
-        urlSize -= 1;
-        c.font = font(urlSize);
-      }
-      c.fillText(url, pad, top + 48);
-    });
-    const pages = [];
-    let current = [];
-    let used = 0;
-    const limit = maxHeight - edge * 2;
-    for (let i = 0; i < blocks.length; i++) {
-      const b = blocks[i];
-      const need = b.h + (b.keepNext && blocks[i + 1] ? blocks[i + 1].h : 0);
-      if (current.length && used + need > limit) {
-        pages.push(current);
-        current = [];
-        used = 0;
-        // 表の途中ページでは、ポーズ見出し行（とメンバー帯）を先頭に繰り返す
-        if (b.repeat) {
-          for (const head of b.repeat) {
-            current.push(head);
-            used += head.h;
-          }
-        }
-      }
-      current.push(b);
-      used += b.h;
-    }
-    if (current.length) pages.push(current);
-    // 写真を含む場合は2倍の解像度で描き、読み込んだ元の写真（保存済みWebPそのもの）が粗くならないようにする。写真なしは従来どおり
-    const renderScale = photosById.size ? 2 : 1;
-    return pages.map((pageBlocks, index) => {
-      const height = edge * 2 + pageBlocks.reduce((sum, b) => sum + b.h, 0);
-      const canvas = document.createElement('canvas');
-      canvas.width = width * renderScale;
-      canvas.height = height * renderScale;
-      const c = canvas.getContext('2d');
-      if (renderScale !== 1) c.scale(renderScale, renderScale);
-      c.imageSmoothingEnabled = true;
-      c.imageSmoothingQuality = 'high';
-      c.fillStyle = colors.bg;
-      c.fillRect(0, 0, width, height);
-      let y = edge;
-      for (const b of pageBlocks) {
-        b.draw(c, y);
-        y += b.h;
-      }
-      if (pages.length > 1) {
-        c.fillStyle = colors.sub;
-        c.font = font(26);
-        c.textAlign = 'right';
-        c.fillText((index + 1) + ' / ' + pages.length, width - pad, 52);
-        c.textAlign = 'left';
-      }
-      return canvas;
-    });
-  }
   function chooseListingImageMode(listing) {
-    // 書き出し前に並びを選ぶ（初期値は画面で選んでいる並び。現在の並びを主ボタンにする）
-    const { dialog, content } = exchangeDialog('募集を画像で保存');
-    content.append(tradeElement('p', '画像の並びを選んでください。', 'muted'));
-    content.append(
-      tradeButton('メンバーごと', () => { dialog.close(); exportListingImage(listing, 'member'); }, tradeViewMode === 'member' ? 'btn primary' : 'btn'),
-      tradeButton('衣装ごと', () => { dialog.close(); exportListingImage(listing, 'kind'); }, tradeViewMode === 'kind' ? 'btn primary' : 'btn'),
-    );
-  }
-  async function exportListingImage(listing, mode = tradeViewMode) {
-    try {
-      const imageIds = new Set((listing.image_ids || []).map(Number));
-      const photoIds = [...new Set(listing.give.map(card => Number(card.catalog_id))
-        .filter(id => imageIds.has(id)))];
-      toast(photoIds.length
-        ? `画像を作成しています…（写真${photoIds.length}枚）`
-        : '画像を作成しています…');
-      if (document.fonts?.ready) await document.fonts.ready;
-      const photosById = new Map();
-      // 自分の募集は原本、他人の募集は透かし入りの閲覧用画像で書き出す。
-      // 写真が多い募集でも直列待ちにならないよう、同時4件まで並行して読む。
-      const ownListing = Boolean(board.own && board.own.token === listing.token);
-      const jobs = photoIds.map(id => async () => {
-        const image = await loadTradeImage(listingImageUrl(listing, id, ownListing ? 'orig' : 'full'));
-        if (image) photosById.set(id, image);
-      });
-      let iconImage = null;
-      if (listing.icon) jobs.push(async () => { iconImage = await loadTradeImage(listing.icon); });
-      let next = 0;
-      await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, async () => {
-        while (next < jobs.length) await jobs[next++]();
-      }));
-      const pages = drawListingPages(listing, photosById, iconImage, mode);
-      if (!pages.length) throw new Error('image_failed');
-      const base = 'sakura-trade-' + String(listing.token || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 8);
-      const files = [];
-      for (let i = 0; i < pages.length; i++) {
-        const blob = await new Promise(resolve => pages[i].toBlob(resolve, 'image/png'));
-        if (!blob) throw new Error('image_failed');
-        files.push(new File([blob], base + (pages.length > 1 ? '-' + (i + 1) : '') + '.png', { type: 'image/png' }));
+    const { dialog, content, status } = exchangeDialog('募集を画像で保存');
+    dialog.classList.add('export-dialog');
+    const mine = board.own?.token === listing.token;
+    const imageIds = new Set((listing.image_ids || []).map(Number));
+    const ids = listing.give.map(card => Number(card.catalog_id)).filter(id => imageIds.has(id));
+    const options = tradeElement('div', '', 'export-options');
+    const frame = tradeElement('div', '', 'export-sample');
+    const preview = tradeElement('img');
+    preview.alt = '募集画像のプレビュー';
+    const page = tradeElement('span');
+    page.setAttribute('aria-live', 'polite');
+    const prev = tradeButton('', () => show(index - 1), 'btn', 'chevron-left');
+    const next = tradeButton('', () => show(index + 1), 'btn', 'chevron-right');
+    prev.setAttribute('aria-label', '前の画像');
+    next.setAttribute('aria-label', '次の画像');
+    const pager = tradeElement('div', '', 'export-pager');
+    pager.append(prev, page, next);
+    const enlarge = tradeButton('', () => {
+      if (urls[index]) openPhotoViewer(urls[index], preview.alt);
+    }, 'export-enlarge', 'zoom-in');
+    enlarge.setAttribute('aria-label', '募集画像を拡大');
+    enlarge.prepend(preview);
+    frame.append(enlarge, pager);
+    const settings = {};
+    function segment(key, label, choices, initial) {
+      const row = tradeElement('div', '', 'export-segments');
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', label);
+      settings[key] = initial;
+      for (const [value, title] of choices) {
+        const button = tradeButton(title, () => {
+          if (settings[key] === value) return;
+          settings[key] = value;
+          for (const node of row.children) node.setAttribute('aria-pressed', String(node === button));
+          build();
+        }, 'export-option');
+        button.setAttribute('aria-pressed', String(value === initial));
+        if (key === 'theme') button.dataset.palette = value;
+        row.append(button);
       }
-      if (navigator.canShare && navigator.canShare({ files })) {
-        try {
-          await navigator.share({ files });
-          return;
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
-        }
-      }
-      for (const file of files) {
-        const url = URL.createObjectURL(file);
-        const link = tradeElement('a');
-        link.href = url;
-        link.download = file.name;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 15000);
-      }
-      if (active()) toast('画像を保存しました', 'success');
-    } catch {
-      if (active()) toast('画像を作成できませんでした');
+      if (choices.length > 1) options.append(row);
     }
+    segment('mode', '並べ方', [['member', 'メンバーごと'], ['kind', '衣装ごと']], tradeViewMode);
+    if (listing.give.length && listing.want.length) {
+      segment('side', '範囲', [['both', '譲・求'], ['give', '譲のみ'], ['want', '求のみ']], 'both');
+    } else settings.side = listing.give.length ? 'give' : 'want';
+    segment('theme', '配色', [['sakura', 'さくら'], ['mint', 'ミント'], ['night', '夜桜']], 'sakura');
+    const details = tradeElement('details', '', 'export-details');
+    details.append(tradeElement('summary', '画像に含める情報・サイズ'));
+    function toggle(key, label, checked) {
+      const wrap = tradeElement('label', label, 'check-control');
+      const input = tradeElement('input');
+      input.type = 'checkbox';
+      input.checked = settings[key] = checked;
+      input.addEventListener('change', () => { settings[key] = input.checked; build(); });
+      wrap.append(input);
+      details.append(wrap);
+      return wrap;
+    }
+    const photoOption = ids.length ? toggle('images', '掲載中の写真（' + ids.length + '枚）', true) : null;
+    if (listing.note) toggle('includeNote', '募集のひとこと', true);
+    toggle('includeAccount', '名前・アイコン・Xユーザー名', false);
+    if (!listing.paused && !expired(listing)) toggle('qr', '募集URLのQRコード', false);
+    toggle('portrait', '縦横比を4:5にそろえる', false);
+    details.append(tradeElement('p', '募集のひとことに含まれる名前や連絡先も画像に入ります。募集QRを載せると、受け取った人が募集を開けます。', 'muted'));
+    const hint = tradeElement('p', '', 'muted export-hint');
+    const bar = tradeElement('div', '', 'export-actions');
+    const download = tradeElement('a', '', 'btn primary');
+    const share = tradeButton('共有', async () => {
+      try { await navigator.share({ files }); }
+      catch (err) {
+        if (err.name !== 'AbortError') hint.textContent = '共有できませんでした。1枚ずつ保存できます。';
+      }
+    }, 'btn', 'arrow-up-right');
+    const copy = tradeButton('募集文をコピー', () => copyTradeText(tradeSummary(listing, { forX: true })), 'btn ghost', 'link');
+    bar.append(share, download);
+    content.append(frame, options, details, hint, copy, bar);
+    const smallImages = new Map();
+    let avatar = null, version = 0, index = 0;
+    let files = [], urls = [];
+    function clearFiles() {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls = [];
+      files = [];
+      enlarge.disabled = true;
+      preview.removeAttribute('src');
+      download.removeAttribute('href');
+      download.setAttribute('aria-disabled', 'true');
+      download.replaceChildren('作成中…');
+      prev.disabled = next.disabled = true;
+      share.hidden = true;
+      page.textContent = '';
+    }
+    function show(n) {
+      if (!files.length) return;
+      index = Math.min(files.length - 1, Math.max(n, 0));
+      enlarge.disabled = false;
+      preview.src = urls[index];
+      preview.alt = '募集画像 ' + (index + 1) + ' / ' + files.length;
+      page.textContent = (index + 1) + ' / ' + files.length;
+      prev.disabled = index === 0;
+      next.disabled = index + 1 === files.length;
+      pager.hidden = files.length < 2;
+      download.href = urls[index];
+      download.download = files[index].name;
+      download.removeAttribute('aria-disabled');
+      download.replaceChildren(photoIcons.create('download'), files.length > 1 ? 'この1枚を保存' : 'PNGを保存');
+      share.hidden = true;
+      try { share.hidden = !(navigator.share && navigator.canShare?.({ files })); } catch {}
+      share.replaceChildren(photoIcons.create('arrow-up-right'), files.length > 1 ? '全ページ共有' : '共有');
+    }
+
+    async function build() {
+      const run = ++version;
+      const current = () => run === version && dialog.open && active();
+      clearFiles();
+      status.textContent = 'プレビューを作成中…';
+      hint.textContent = '';
+      const useImages = settings.images && settings.side !== 'want';
+      if (photoOption) photoOption.hidden = settings.side === 'want';
+      try {
+        if (document.fonts?.ready) await document.fonts.ready;
+        if (!current()) return;
+        const queue = useImages ? ids.filter(id => !smallImages.has(id)) : [];
+        // 原本を何十枚もメモリに残さない。本人以外は透かし入りの閲覧用画像だけを使う。
+        const job = async () => {
+          while (current() && queue.length) {
+            const id = queue.shift();
+            const image = await loadTradeImage(listingImageUrl(listing, id, mine ? 'orig' : 'full'));
+            if (!current() || !image) continue;
+            const canvas = document.createElement('canvas');
+            const ratio = Math.min(1, 400 / Math.max(image.naturalWidth, image.naturalHeight));
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            smallImages.set(id, canvas);
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(3, queue.length) }, job));
+        if (!current()) return;
+        if (settings.includeAccount && listing.icon && !avatar) avatar = await loadTradeImage(listing.icon);
+        if (!current()) return;
+        const methods = listingModes(listing).map(mode => mode === 'live' ? '手渡し' : '郵送').join('・');
+        const handoff = [methods, hasLive(listing) && dateLabel(listing), listing.event, listing.venue].filter(Boolean).join('　');
+        const conditions = listingTerms(listing).map(key => TERM_LABELS[key]).join('　/　');
+        const code = settings.qr ? qrMatrix(listingUrl(listing)) : null;
+        if (settings.qr && !code) throw new Error('code_failed');
+        const pages = tradeExportPages({ listing, photos: useImages ? smallImages : new Map(),
+          avatar, handoff, conditions, code, ...settings });
+        const built = [];
+        for (const [i, render] of pages.entries()) {
+          const canvas = render();
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+          canvas.width = canvas.height = 0;
+          if (!current()) return;
+          if (!blob) throw new Error('image_failed');
+          built.push(new File([blob], 'sakura-trade-' + settings.side + '-' + (i + 1) + '.png', { type: 'image/png' }));
+        }
+        files = built;
+        urls = built.map(file => URL.createObjectURL(file));
+        show(index);
+        status.textContent = useImages && smallImages.size < ids.length ? '読み込めなかった写真は枚数のみで表示します。' : '';
+        hint.textContent = [settings.includeAccount ? 'プロフィールあり' : 'プロフィールなし', settings.qr ? '募集QRあり' : 'QRなし',
+          portraitLabel(), files.length + '枚'].join(' ・ ');
+      } catch {
+        if (!current()) return;
+        status.textContent = '画像を作成できませんでした。設定を変えて再試行してください。';
+        download.replaceChildren('保存できません');
+      }
+    }
+    function portraitLabel() { return settings.portrait ? '4:5' : '自動サイズ'; }
+    dialog.addEventListener('close', () => {
+      version++;
+      clearFiles();
+      smallImages.clear();
+      avatar = null;
+    }, { once: true });
+    build();
   }
+
+
   function openTradeMemo(listing) {
     const dialog = tradeElement('dialog', '', 'surface-panel trade-copy-dialog');
     const title = tradeElement('h2', '当日メモ');
@@ -1042,6 +677,9 @@ function mountTrade(view) {
     dialog.focus({ preventScroll: true });
   }
   function renderTradeCard(listing, own, match) {
+    const hiddenByPlans = own && [...listing.give, ...listing.want].some(card => card.committed > 0);
+    if (own) listing = availableListing(listing);
+    const hasCards = listing.give.length || listing.want.length;
     const article = tradeElement('article', '', 'trade-card');
     const avatar = tradeElement('div', '', 'trade-avatar');
     avatar.setAttribute('aria-hidden', 'true');
@@ -1050,7 +688,7 @@ function mountTrade(view) {
     const head = tradeElement('div', '', 'trade-post-head');
     article.append(head, main);
     const isExpired = expired(listing);
-    const canShare = !isExpired && !listing.paused;
+    const canShare = hasCards && !isExpired && !listing.paused;
     const meta = tradeElement('div', '', 'trade-card-meta');
     meta.append(tradeElement('span', own ? '自分の募集' : listingModes(listing).map(mode => mode === 'live' ? '手渡し' : '郵送').join('・'), 'trade-tag'));
     if (isExpired) meta.append(tradeElement('span', '公演日終了', 'trade-tag'));
@@ -1088,6 +726,9 @@ function mountTrade(view) {
       main.append(tradeElement('p', [dateLabel(listing), listing.event, listing.venue].filter(Boolean).join(' ・ '), 'trade-live-name'));
       if (listing.rules) main.append(externalTradeLink('公式の公演案内・交換場所', listing.rules, 'trade-rules-link'));
     }
+    if (hiddenByPlans) main.append(tradeElement('p', hasCards
+      ? '交換予定の分を除いて表示しています。'
+      : 'すべての写真が交換予定に入ったため、募集を非表示にしています。', 'trade-reflected'));
     const single = !listing.give.length || !listing.want.length;
     const cards = tradeElement('div', '', single ? 'trade-columns trade-single-column' : 'trade-columns');
     for (const [label, type, entries, matches] of [
@@ -1099,11 +740,9 @@ function mountTrade(view) {
       title.setAttribute('aria-label', label + ' ' + entries.length + '種');
       side.append(title);
       const matchedById = new Map((matches || []).map(entry => [Number(entry.catalog_id), entry]));
-      // 予約分を除いた枚数を、1枚から数字で表示する。
+      // 譲る写真は枚数、求める写真は青い印。必要な枚数は交換時に確認する。
       const renderPose = card => {
         const item = tradeElement('li', '', 'trade-pose');
-        const committed = type === 'give' ? Number(card.committed || 0) : 0;
-        const left = Number(card.quantity) - committed;
         if (type === 'give' && canShare && listing.image_ids?.includes(Number(card.catalog_id))) {
           const image = tradeElement('img', '', 'trade-matrix-photo');
           image.alt = '';
@@ -1121,14 +760,14 @@ function mountTrade(view) {
           item.append(thumb);
         }
         item.append(tradeElement('span', card.pose));
-        if (committed > 0 && left <= 0) {
-          item.classList.add('trade-exhausted');
-          item.title = '交換予定で確定済みのため、これ以上交換に出せません';
-          item.append(tradeElement('small', '予定済み'));
+        if (type === 'want') {
+          const dot = tradeElement('i', '', 'trade-wanted-dot');
+          dot.setAttribute('role', 'img');
+          dot.setAttribute('aria-label', '求めています');
+          item.append(dot);
         } else {
-          if (committed > 0) item.title = 'うち' + committed + '枚は交換予定で確定済み';
-          const count = tradeElement('small', String(left), 'trade-count');
-          count.setAttribute('aria-label', (committed ? '残り' : '') + left + '枚');
+          const count = tradeElement('small', String(card.quantity), 'trade-count');
+          count.setAttribute('aria-label', card.quantity + '枚');
           item.append(count);
         }
         if (type === 'want' && card.priority) item.append(tradeElement('small', '優先', 'trade-priority'));
@@ -1230,7 +869,7 @@ function mountTrade(view) {
         menu.append(tradeButton('Xの募集文をコピー', () => copyTradeText(tradeSummary(listing, { forX: true })), 'btn', 'link'));
         menu.append(tradeButton('共有リンクを更新', event => rotateTradeLink(listing, event.currentTarget), 'btn ghost', 'refresh-cw'));
       }
-      menu.append(tradeButton('募集を画像で保存', () => chooseListingImageMode(listing), 'btn', 'download'));
+      if (hasCards) menu.append(tradeButton('募集を画像で保存', () => chooseListingImageMode(listing), 'btn', 'download'));
       if (canShare && (listing.give.length || listing.image_ids?.length)) menu.append(tradeButton(listing.image_ids?.length ? '募集の写真画像（掲載中）' : '募集に写真画像を載せる', () => openListingImages(listing), 'btn', 'image'));
 
       if (!isExpired) menu.append(tradeButton(listing.paused ? '募集を再開' : '一時停止',
@@ -1238,7 +877,7 @@ function mountTrade(view) {
       menu.append(tradeButton('募集を終了', () => closeTrade(listing), 'btn danger', 'trash-2'));
     } else {
       menu.append(tradeButton('共有リンクをコピー', () => copyTradeText(listingUrl(listing)), 'btn', 'link'));
-      menu.append(tradeButton('募集を画像で保存', () => chooseListingImageMode(listing), 'btn', 'download'));
+      if (hasCards) menu.append(tradeButton('募集を画像で保存', () => chooseListingImageMode(listing), 'btn', 'download'));
       if (state.user) menu.append(tradeButton('通報する', () => openTradeReport(listing), 'btn', 'flag'));
       const message = ['櫻フォトの募集を見てご連絡しました。'];
       if (match?.offer.length) message.push('【お譲りできます】', ...match.offer.map(card => photoLabel(card) + ' ×' + card.quantity));
@@ -1248,7 +887,7 @@ function mountTrade(view) {
       if (listing.contact) menu.append(externalTradeLink('Xで @' + listing.contact + ' に連絡', 'https://x.com/' + listing.contact, 'btn'));
       if (hasMatch) menu.append(tradeButton('声かけ文をコピー（X用）', () => copyTradeText(message.join('\n')), 'btn', 'link'));
     }
-    if (!board.preview && canShare && listing.visibility === 'public') {
+    if (!detailView && !board.preview && canShare && listing.visibility === 'public') {
       actions.append(tradeButton(commentButtonLabel(listing.comment_count),
         event => openComments(listing, event.currentTarget), 'btn primary', 'message-circle'));
     }
@@ -1262,6 +901,7 @@ function mountTrade(view) {
     return article;
   }
 
+  let inlineComments;
   function renderTradeDetail(listing, match) {
     const page = tradeElement('div', '', 'trade-detail-page');
     const own = board.own?.token === listing.token;
@@ -1296,9 +936,26 @@ function mountTrade(view) {
         list.append(block);
       }
       summary.append(list);
+      summary.append(tradeButton('この募集から交換予定を作る', () => openPlanEditor(null, () => showTradePlans(), {
+        prefill: { draftKey: listing.token, partner_name: listing.alias, partner_contact: listing.contact,
+          give: match.offer, want: match.receive, place: listing.venue || listing.event || '' },
+      }), 'btn block', 'calendar-clock'));
       page.append(summary);
     }
     page.append(renderTradeCard(listing, own, own ? { receive: [], offer: [] } : match));
+    if (!board.preview && listing.visibility === 'public' && !listing.paused && !expired(listing)) {
+      if (!inlineComments) {
+        inlineComments = tradeElement('section', '', 'surface-panel comment-dialog comment-inline');
+        inlineComments.id = 'listing-comments';
+        const heading = tradeElement('h2', '公開コメント');
+        const content = tradeElement('div', '', 'trade-fields');
+        const status = tradeElement('p', '', 'trade-dialog-status muted');
+        status.setAttribute('role', 'status');
+        inlineComments.append(heading, content);
+        mountComments(listing, { content, status, heading });
+      }
+      page.append(inlineComments);
+    }
     const checklist = tradeElement('section', '', 'trade-detail-checklist');
     checklist.append(tradeElement('h2', '相談・受け渡し前の確認'));
     const checks = tradeElement('ul');
@@ -1336,7 +993,7 @@ function mountTrade(view) {
     // 見出し（共有された募集）と並びの切り替えは .trade-board-tools の中にあるので、ツールごとは隠さない。
     // 詳細では見出しは h1 と重なるので読み上げ用にだけ残し、絞り込みだけを隠す
     $('#trade-board-title').classList.toggle('screen-reader-only', !sharedView || detailView);
-    $('.trade-board-heading h2').textContent = detailView ? '募集内容' : '募集';
+    $('.trade-board-heading h2').textContent = detailView ? '募集内容' : sharedView ? '募集' : '交換相手を探す';
     $('#trade-filters').classList.toggle('hidden', sharedView || detailView);
     // ログインしていない人には、詳細でも「ログインして募集一覧を見る」を残す
     $('#trade-show-all').classList.toggle('hidden', !sharedView || (detailView && Boolean(state.user)));
@@ -1372,6 +1029,18 @@ function mountTrade(view) {
       return score(b) - score(a) || (b.match.receive.length + b.match.offer.length) - (a.match.receive.length + a.match.offer.length) || updated;
     });
     const results = $('#trade-results');
+    const matchToggle = $('#trade-match-toggle');
+    matchToggle.hidden = sharedView || detailView || $('#trade-mutual').disabled;
+    matchToggle.setAttribute('aria-pressed', String($('#trade-mutual').checked || $('#trade-mutual-only').checked));
+    matchToggle.textContent = $('#trade-mutual-only').checked ? '双方一致だけ' : '一致候補だけ';
+    const shortcuts = $('#trade-shortcuts');
+    shortcuts.hidden = sharedView || detailView;
+    const method = mode === 'live' && date && date === board.today ? 'today' : mode;
+    for (const button of shortcuts.children) {
+      button.disabled = button.dataset.method === 'today' && !board.today;
+      button.setAttribute('aria-pressed', String(method === button.dataset.method));
+    }
+    $('#trade-filter-done').textContent = matches.length + '件を見る';
     const visibleCount = results.querySelectorAll(':scope > .trade-card').length;
     results.replaceChildren();
     $('#trade-count').textContent = detailView || sharedView ? '' : (filtering ? '絞り込み中 ' : '') + matches.length + '件';
@@ -1541,6 +1210,29 @@ function mountTrade(view) {
     });
   }
 
+  // 標準キーボードを開かず、中央の数字に触れたときだけテンキーを重ねる。
+  function quantityPicker(label, initial, max, onChange, min = 1) {
+    const row = tradeElement('div', '', 'photo-quantity');
+    let value;
+    const minus = tradeButton('', () => set(value - 1), '', 'minus');
+    const number = tradeButton('', () => openTenkey(value, set, min, max), 'photo-quantity-number');
+    const plus = tradeButton('', () => set(value + 1), '', 'plus');
+    minus.setAttribute('aria-label', label + 'を1枚減らす');
+    plus.setAttribute('aria-label', label + 'を1枚増やす');
+    number.setAttribute('aria-haspopup', 'dialog');
+    function set(n, emit = true) {
+      value = Math.max(min, Math.min(max, Number(n) || min));
+      number.textContent = value + '枚';
+      number.setAttribute('aria-label', label + ' ' + value + '枚。テンキーで入力');
+      minus.disabled = value <= min;
+      plus.disabled = value >= max;
+      if (emit) onChange(value);
+    }
+    row.append(minus, number, plus);
+    set(initial, false);
+    return { row, set, get value() { return value; } };
+  }
+
   function chooseGiveQuantity(card) {
     const id = Number(card.catalog_id);
     const current = draft.give.get(id);
@@ -1548,28 +1240,17 @@ function mountTrade(view) {
     const max = Math.min(99, owned);
     const { dialog, content, status } = exchangeDialog('譲る枚数を選択');
     status.textContent = photoLabel(card);
-    const row = tradeElement('div', '', 'give-quantity-row');
-    const input = tradeElement('input');
-    input.type = 'number';
-    input.inputMode = 'numeric';
-    input.min = 1;
-    input.max = max;
-    input.required = true;
-    input.value = current?.quantity ?? 1;
-    input.setAttribute('aria-label', '譲る枚数');
-    const summary = tradeElement('p', '', 'trade-dialog-status');
+    const summary = tradeElement('p', '', 'give-remainder');
     summary.setAttribute('aria-live', 'polite');
-    function setQuantity(value) {
-      input.value = Math.max(1, Math.min(max, value));
-      refresh();
-    }
-    const minus = tradeButton('', () => setQuantity(input.valueAsNumber - 1), 'btn', 'minus');
-    const plus = tradeButton('', () => setQuantity(input.valueAsNumber + 1), 'btn', 'plus');
-    minus.setAttribute('aria-label', '1枚減らす');
-    plus.setAttribute('aria-label', '1枚増やす');
-    const apply = tradeButton(current ? '枚数を変更' : '譲リストに追加', async () => {
-      const quantity = input.valueAsNumber;
-      if (!input.validity.valid || !await confirmLastTradeCopy(card, quantity)) return;
+    const refresh = n => { summary.textContent = '所持 ' + owned + '枚　→　手元に残るのは ' + (owned - n) + '枚'; };
+    const amount = quantityPicker('譲る枚数', current?.quantity ?? 1, max, refresh);
+    amount.row.classList.add('photo-quantity-large');
+    refresh(amount.value);
+    content.append(amount.row, summary);
+    if (owned > 1 && owned - 1 <= max) content.append(tradeButton('1枚残す', () => amount.set(owned - 1), 'btn'));
+    const apply = tradeButton(current ? '枚数を変更' : '譲るリストに追加', async () => {
+      const quantity = amount.value;
+      if (quantity !== current?.quantity && !await confirmLastTradeCopy(card, quantity)) return;
       if (!active() || !dialog.open) return;
       dialog.close();
       if (current) {
@@ -1577,70 +1258,133 @@ function mountTrade(view) {
         renderPicked('give');
       } else pickTradePhoto('give', card, quantity);
     }, 'btn primary');
-    function refresh() {
-      const n = input.valueAsNumber;
-      apply.disabled = !input.validity.valid;
-      minus.disabled = !Number.isFinite(n) || n <= 1;
-      plus.disabled = !Number.isFinite(n) || n >= max;
-      summary.textContent = apply.disabled ? '1〜' + max + '枚の整数で入力してください。'
-        : '所持 ' + owned + '枚 → 手元に残るのは ' + (owned - n) + '枚';
-    }
-    input.addEventListener('input', refresh);
-    input.addEventListener('keydown', event => {
-      if (event.key === 'Enter') { event.preventDefault(); apply.click(); }
-    });
-    row.append(minus, input, plus);
-    content.append(row, summary);
-    if (owned - 1 <= max) content.append(tradeButton('1枚残して譲る（' + (owned - 1) + '枚）', () => setQuantity(owned - 1), 'btn'));
     content.append(apply);
-    refresh();
   }
 
-  /* 候補の表と選択中の表を分けず、1つの表で選ぶ・枚数を変える・外すまで行う。
-     選んだセルは枚数の入力欄に変わる。検索や絞り込みで候補から外れた選択だけ、下の表に残す */
+  // 名前や長い衣装名の幅を削らず、存在するポーズだけをボタンにする。
+  function photoChoices(entries, label, createButton) {
+    const box = tradeElement('div', '', 'photo-choices');
+    box.setAttribute('aria-label', label);
+    box.setAttribute('role', 'group');
+    for (const { name, kinds } of tradePhotoGroups(entries)) {
+      const section = tradeElement('section', '', 'photo-choices-member');
+      section.append(tradeElement('h4', name));
+      for (const { kind, poses } of kinds) {
+        const group = tradeElement('div', '', 'photo-choices-kind');
+        group.append(tradeElement('p', kind));
+        const buttons = tradeElement('div', '', 'photo-choices-poses');
+        for (const card of poses.values()) buttons.append(createButton(card));
+        group.append(buttons);
+        section.append(group);
+      }
+      box.append(section);
+    }
+    return box;
+  }
+
+  function choiceState(button, card, selected, caption = '') {
+    button.setAttribute('aria-pressed', String(selected));
+    button.setAttribute('aria-label', photoLabel(card) + (caption ? ' ' + caption : '') + (selected ? ' 選択済み' : ''));
+    button.replaceChildren(photoIcons.create(selected ? 'check' : 'plus'), tradeElement('span', card.pose));
+    if (caption) button.append(tradeElement('small', caption));
+  }
+
   const choiceCells = { give: new Map(), want: new Map() };
   function pickerMatrix(entries, side) {
     choiceCells[side].clear();
-    return tradePhotoTable(tradePhotoGroups(entries), side === 'give' ? '譲れる写真' : '探している写真', (cell, card) => {
-      choiceCells[side].set(Number(card.catalog_id), { cell, card });
-      renderChoiceCell(cell, card, side);
+    return photoChoices(entries, side === 'give' ? '所持写真の候補' : '求める写真の候補', card => {
+      const id = Number(card.catalog_id);
+      const button = tradeButton('', async () => {
+        if (side === 'give') return chooseGiveQuantity(card);
+        if (draft.want.has(id)) {
+          draft.want.delete(id);
+          renderPicked('want');
+        } else pickTradePhoto('want', card);
+      }, 'photo-choice');
+      button.dataset.tradeChoice = id;
+      choiceCells[side].set(id, { button, card });
+      return button;
     });
   }
-  function renderChoiceCell(cell, card, side) {
-    const picked = draft[side].get(Number(card.catalog_id));
-    if (picked) {
-      cell.replaceChildren();
-      pickedControls(cell, picked, side);
-      if (side === 'give') cell.append(tradeElement('small', '所持 ' + card.quantity + '枚', 'trade-owned-note'));
-      return;
+
+  // 私的なリスト全体を意図せず募集に載せないよう、候補を確かめてから追加する。
+  function chooseWantedFrom(entries, title) {
+    const seen = new Set();
+    const available = entries.filter(card => {
+      const id = Number(card.catalog_id);
+      if (seen.has(id) || draft.give.has(id) || draft.want.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    const limit = 30 - draft.want.size;
+    if (!limit) return toast('求める写真は30種までです');
+    if (!available.length) return toast('新しく追加できる写真はありません');
+    const { dialog, content, status } = exchangeDialog(title);
+    dialog.classList.add('trade-photo-source');
+    const picked = new Map();
+    const tools = tradeElement('div', '', 'photo-source-tools');
+    const search = tradeElement('input');
+    search.type = 'search';
+    search.placeholder = 'メンバー・衣装・ポーズ';
+    search.setAttribute('aria-label', title + 'の候補を検索');
+    const results = tradeElement('div');
+    const bulk = tradeButton('', () => {
+      const cards = matches();
+      if (cards.every(c => picked.has(Number(c.catalog_id)))) {
+        for (const c of cards) picked.delete(Number(c.catalog_id));
+      } else {
+        for (const c of cards) {
+          if (picked.size >= limit) break;
+          picked.set(Number(c.catalog_id), c);
+        }
+      }
+      draw();
+    }, 'btn');
+    const apply = tradeButton('', () => {
+      for (const [id, card] of picked) {
+        const { member_name, kind_name, pose } = card;
+        draft.want.set(id, { catalog_id: id, member_name, kind_name, pose, quantity: Math.min(99, Number(card.quantity) || 1) });
+      }
+      dialog.close();
+      $('#trade-form-error').textContent = '';
+      renderPicked('want');
+      toast(picked.size + '種を求めるリストに追加しました', 'success');
+    }, 'btn primary photo-source-apply');
+    function matches() { return available.filter(c => textMatches(photoLabel(c), search.value)); }
+    function sync() {
+      const cards = matches();
+      bulk.disabled = !cards.length;
+      bulk.textContent = cards.length && cards.every(c => picked.has(Number(c.catalog_id))) ? '選択を解除' : '表示中を選択';
+      apply.disabled = !picked.size;
+      apply.textContent = picked.size ? picked.size + '種を求めるリストに追加' : 'ポーズを選んでください';
+      status.textContent = '候補 ' + cards.length + '種　・　選択 ' + picked.size + ' / ' + limit + '種';
     }
-    const button = tradeButton('', async () => {
-      if (side === 'give' && card.quantity > 1) return chooseGiveQuantity(card);
-      if (draft[side].has(Number(card.catalog_id))) return;
-      button.disabled = true;
-      try {
-        if (side === 'give' && !await confirmLastTradeCopy(card, 1)) return;
-        if (active() && button.isConnected) pickTradePhoto(side, card);
-      } finally { button.disabled = false; }
-    }, 'trade-matrix-choice');
-    button.dataset.tradeChoice = card.catalog_id;
-    button.dataset.caption = side === 'give' ? card.quantity + '枚' : '';
-    button.dataset.label = photoLabel(card);
-    markTradeChoice(button, side);
-    cell.replaceChildren(button);
-  }
-  function markTradeChoice(button, side) {
-    const selected = draft[side].has(Number(button.dataset.tradeChoice));
-    button.setAttribute('aria-pressed', String(selected));
-    button.setAttribute('aria-label', button.dataset.label + (side === 'give' ? ' 所持' + button.dataset.caption : ''));
-    button.textContent = button.dataset.caption;
-    if (side === 'give' && selected) {
-      const quantity = draft.give.get(Number(button.dataset.tradeChoice)).quantity;
-      button.setAttribute('aria-label', button.getAttribute('aria-label') + ' 譲' + quantity + '枚');
-      button.append(tradeElement('small', '譲 ' + quantity + '枚', 'give-selected-count'));
+    function draw() {
+      results.replaceChildren(photoChoices(matches(), title, card => {
+        const id = Number(card.catalog_id);
+        const button = tradeButton('', () => {
+          if (picked.has(id)) picked.delete(id);
+          else if (picked.size === limit) return toast('求める写真は合計30種までです');
+          else picked.set(id, card);
+          choiceState(button, card, picked.has(id));
+          sync();
+        }, 'photo-choice');
+        choiceState(button, card, picked.has(id));
+        return button;
+      }));
+      if (!results.firstChild.childElementCount) results.textContent = '条件に合う写真がありません。';
+      sync();
     }
-    if (side === 'want') button.append(photoIcons.create(selected ? 'check' : 'plus'));
+    search.addEventListener('input', draw);
+    tools.append(search, bulk);
+    content.append(tools, results, apply);
+    draw();
   }
+
+  $('#want-add-wishlist').addEventListener('click', () => {
+    if (!wishes.size) return toast('欲しい写真リストにはまだ写真がありません');
+    chooseWantedFrom([...wishes.values()], '欲しい写真から追加');
+  });
   function visibleGiveCards() {
     const duplicates = $('#give-duplicates').checked;
     const query = $('#give-query').value;
@@ -1660,7 +1404,7 @@ function mountTrade(view) {
       else draft.give.set(id, { ...card, catalog_id: id, quantity: desired });
     }
     renderPicked('give');
-    if (limited) showTradeFormError('譲れる写真は30種別までです。検索して追加してください。', { reveal: false });
+    if (limited) showTradeFormError('譲る写真は30種までです。検索して追加してください。', { reveal: false });
     else $('#trade-form-error').textContent = '';
   });
 
@@ -1677,9 +1421,14 @@ function mountTrade(view) {
     if (!owned.size) { showTradeFormError('所持写真がまだありません。', { reveal: false }); return; }
     setBtnLoading(button, true);
     try {
-      const members = [...new Set([...owned.keys()].map(key => key.split('\u0000')[0]))].slice(0, 12);
-      const results = await Promise.all(members.map(member =>
-        api('api/catalog.php?action=member_kinds&member=' + encodeURIComponent(member), { signal }).then(r => r.groups).catch(() => [])));
+      const members = [...new Set([...owned.keys()].map(key => key.split('\u0000')[0]))];
+      const results = [];
+      // 人数で探索を打ち切らず、通信の同時数だけを絞る。
+      for (let i = 0; i < members.length; i += 4) {
+        if (!active() || $('#trade-editor').classList.contains('hidden')) return;
+        results.push(...await Promise.all(members.slice(i, i + 4).map(member =>
+          api('api/catalog.php?action=member_kinds&member=' + encodeURIComponent(member), { signal }).then(r => r.groups))));
+      }
       if (!active() || $('#trade-editor').classList.contains('hidden')) return;
       const candidates = [];
       for (const group of results.flat()) {
@@ -1690,18 +1439,9 @@ function mountTrade(view) {
         candidates.push({ missing: missing.length, cards: missing.map(pose => ({ ...pose, member_name: group.member_name, kind_name: group.kind_name })) });
       }
       candidates.sort((a, b) => a.missing - b.missing);
-      let added = 0; let limited = false;
-      for (const card of candidates.flatMap(c => c.cards)) {
-        const id = Number(card.catalog_id);
-        if (draft.want.has(id) || draft.give.has(id)) continue;
-        if (draft.want.size >= 30) { limited = true; break; }
-        draft.want.set(id, { ...card, catalog_id: id, quantity: 1 });
-        added++;
-      }
-      renderPicked('want');
-      if (limited) showTradeFormError('探している写真は30種までのため、コンプ間近の衣装から順に入れました。', { reveal: false });
-      else $('#trade-form-error').textContent = '';
-      toast(added ? `足りないポーズを${added}種追加しました` : 'コンプに足りないポーズはありません', added ? 'success' : undefined);
+      chooseWantedFrom(candidates.flatMap(c => c.cards), 'コンプに足りないポーズ');
+    } catch (err) {
+      if (active()) showTradeFormError(tradeError(err), { reveal: false });
     } finally { setBtnLoading(button, false); }
   });
 
@@ -1710,6 +1450,7 @@ function mountTrade(view) {
     options.replaceChildren();
     const duplicates = $('#give-duplicates').checked;
     const results = visibleGiveCards();
+    choiceCells.give.clear();
     $('#give-add-duplicates').disabled = !results.some(card => card.quantity > 1 && !draft.want.has(Number(card.catalog_id)));
     if (results.length) options.append(pickerMatrix(results.slice(0, 80), 'give'));
     if (!results.length) options.textContent = duplicates ? '該当するダブりがありません。チェックを外すと全所持写真を探せます。' : '該当する所持写真がありません。';
@@ -1720,7 +1461,7 @@ function mountTrade(view) {
     const summary = $('#trade-review-summary-items');
     if (!summary || !draft) return;
     summary.replaceChildren();
-    for (const [side, label, step] of [['give', '譲れる写真', 1], ['want', '欲しい写真', 2]]) {
+    for (const [side, label, step] of [['give', '譲る写真', 1], ['want', '求める写真', 2]]) {
       const cards = [...draft[side].values()];
       const panel = tradeElement('section', '', 'trade-review-summary-side');
       const total = cards.reduce((sum, card) => sum + Number(card.quantity || 0), 0);
@@ -1740,86 +1481,91 @@ function mountTrade(view) {
   }
 
   function renderPicked(side) {
-    for (const { cell, card } of choiceCells[side].values()) if (cell.isConnected) renderChoiceCell(cell, card, side);
-    // 「1種以上追加してください」は、写真を選んだ時点で消す
+    for (const [id, { button, card }] of choiceCells[side]) {
+      const selected = draft[side].get(id);
+      choiceState(button, card, !!selected, side === 'give' ? (selected ? '譲る ' + selected.quantity + '枚' : '所持 ' + card.quantity + '枚') : '');
+    }
     const itemsRequired = tradeError({ data: { error: 'trade_items_required' } });
     if ((draft.give.size || draft.want.size) && $('#trade-step-error')?.textContent === itemsRequired) {
       $('#trade-step-error').textContent = '';
       if ($('#trade-form-error').textContent === itemsRequired) $('#trade-form-error').textContent = '';
     }
     const list = $('#' + side + '-picked');
+    const cards = [...draft[side].values()];
     list.replaceChildren();
-    $('#' + side + '-count').textContent = draft[side].size ? draft[side].size + '種選択中' : '';
-    const shown = id => choiceCells[side].get(id)?.cell.isConnected;
-    const entries = [...draft[side].values()].filter(card => !shown(Number(card.catalog_id)));
-    if (entries.length) {
-      list.append(tradeElement('p', '候補に表示されていない選択中の写真', 'muted trade-hint'),
-        tradePhotoTable(tradePhotoGroups(entries), side === 'give' ? '選択した譲れる写真' : '選択した探している写真', (cell, card) => pickedControls(cell, card, side)));
-    }
+    $('#' + side + '-count').textContent = cards.length ? cards.length + '種選択中' : '';
+    const section = (host, entries, title) => {
+      host.replaceChildren();
+      if (!entries.length) return;
+      const headline = tradeElement('h4', title);
+      headline.append(tradeElement('span', entries.length + '種'));
+      host.append(headline);
+      for (const { name, kinds } of tradePhotoGroups(entries)) {
+        const member = tradeElement('div', '', 'selected-member');
+        member.append(tradeElement('strong', name));
+        for (const { kind, poses } of kinds) {
+          member.append(tradeElement('p', kind, 'selected-kind'));
+          for (const card of poses.values()) member.append(pickedControls(card, side));
+        }
+        host.append(member);
+      }
+    };
+    if (side === 'give') {
+      const fromHome = cards.filter(c => c.fromCollection);
+      section($('#give-from-home'), fromHome, '所持一覧から追加');
+      section(list, cards.filter(c => !c.fromCollection), '譲るリスト');
+    } else section(list, cards, '求めるリスト');
     renderTradeReviewSummary();
     saveTradeDraft();
   }
-  function pickedControls(cell, card, side) {
-      const controls = tradeElement('div', '', 'trade-picked-cell');
-      const amount = tradeElement('input');
-      amount.type = 'number';
-      amount.inputMode = 'numeric';
-      amount.enterKeyHint = 'done';
-      amount.min = 1;
-      amount.max = side === 'give' ? Math.min(99, stock.get(card.catalog_id)?.quantity || 0) : 99;
-      amount.step = 1;
-      amount.value = card.quantity;
-      amount.required = true;
-      amount.setAttribute('aria-label', photoLabel(card) + 'の枚数');
-      amount.addEventListener('input', () => amount.removeAttribute('aria-invalid'));
-      amount.addEventListener('change', async () => {
-        const quantity = amount.valueAsNumber;
-        if (!amount.validity.valid) {
-          amount.setAttribute('aria-invalid', 'true');
-          showTradeFormError('枚数は1〜' + amount.max + '枚の整数で入力してください。', { reveal: false });
-          amount.focus();
-          amount.select();
-          return;
-        }
-        if ($('#trade-form-error').textContent.startsWith('枚数は')) {
-          $('#trade-form-error').textContent = '';
-          $('#trade-step-error').textContent = '';
-        }
-        const previous = card.quantity;
-        if (side === 'give' && quantity > previous) {
-          pendingGiveConfirmation = true;
-          updateTradeActions();
-          let accepted;
-          try { accepted = await confirmLastTradeCopy(card, quantity); }
-          finally { pendingGiveConfirmation = false; updateTradeActions(); }
-          if (!active() || !amount.isConnected) return;
-          if (!accepted) { amount.value = previous; return; }
-        }
-        card.quantity = quantity;
+
+  function pickedControls(card, side) {
+    const id = Number(card.catalog_id);
+    const label = photoLabel(card);
+    const block = tradeElement('div', '', 'selected-photo');
+    const controls = tradeElement('div', '', 'selected-photo-row');
+    const pose = tradeElement('span', card.pose, 'selected-pose');
+    controls.append(pose);
+    if (side === 'give') {
+      const owned = stock.get(id);
+      const amount = tradeButton(card.quantity + '枚', () => chooseGiveQuantity(owned), 'selected-amount', 'pencil');
+      amount.setAttribute('aria-label', label + 'の譲る枚数 ' + card.quantity + '枚を変更');
+      amount.disabled = !owned;
+      pose.append(tradeElement('small', '所持 ' + (owned?.quantity || 0) + '枚'));
+      controls.append(amount);
+    } else {
+      const amount = tradeButton(card.quantity + '枚', () => openTenkey(card.quantity, n => {
+        card.quantity = n;
+        showAmount();
         renderTradeReviewSummary();
         saveTradeDraft();
-      });
-      const remove = tradeButton('', () => {
-        draft[side].delete(card.catalog_id);
-        renderPicked(side);
-        $('#' + side + '-query').focus();
-      }, 'trade-picked-remove', 'x');
-      remove.setAttribute('aria-label', photoLabel(card) + 'を外す');
-      if (side === 'want') {
-        // 「優先」はX の募集文でいう（優先）。相手の画面と投稿文で先頭に出る
-        const star = tradeButton('', () => {
-          card.priority = !card.priority;
-          star.setAttribute('aria-pressed', String(Boolean(card.priority)));
-          saveTradeDraft();
-        }, 'trade-priority-toggle', 'star');
-        star.setAttribute('aria-pressed', String(Boolean(card.priority)));
-        star.setAttribute('aria-label', photoLabel(card) + 'を優先にする');
-        controls.append(amount, star, remove);
-      } else controls.append(amount, remove);
-      cell.append(controls);
-      if (side === 'give' && Number(card.committed || 0) > 0) {
-        cell.append(tradeElement('small', 'うち' + Number(card.committed) + '枚は交換予定で確定', 'trade-committed-note'));
+      }, 1, 99), 'selected-amount');
+      function showAmount() {
+        amount.textContent = card.quantity + '枚';
+        amount.setAttribute('aria-label', label + 'の希望枚数 ' + card.quantity + '枚を変更');
       }
+      showAmount();
+      const star = tradeButton('', () => {
+        card.priority = !card.priority;
+        star.setAttribute('aria-pressed', String(card.priority));
+        saveTradeDraft();
+      }, 'trade-priority-toggle', 'star');
+      star.setAttribute('aria-pressed', String(!!card.priority));
+      star.setAttribute('aria-label', label + 'を優先する');
+      controls.append(amount, star);
+    }
+    const remove = tradeButton('', () => {
+      draft[side].delete(id);
+      const next = block.nextElementSibling?.querySelector('button') || block.previousElementSibling?.querySelector('button');
+      renderPicked(side);
+      const target = next && root.querySelector('[aria-label="' + CSS.escape(next.getAttribute('aria-label')) + '"]');
+      (target || choiceCells[side].get(id)?.button || $('#' + side + '-count')).focus({ preventScroll: true });
+    }, 'trade-picked-remove', 'x');
+    remove.setAttribute('aria-label', label + 'を外す');
+    controls.append(remove);
+    block.append(controls);
+    if (card.committed) block.append(tradeElement('small', '交換予定で ' + card.committed + '枚を非表示', 'trade-committed-note'));
+    return block;
   }
   function pickTradePhoto(side, card, quantity = 1) {
     const id = Number(card.catalog_id);
@@ -1943,6 +1689,11 @@ function mountTrade(view) {
     if (typeof saved.listingImages === 'boolean') $('#edit-listing-images').checked = saved.listingImages;
     draft.give = new Map(saved.give);
     draft.want = new Map(saved.want);
+    // 交換予定は下書きの保存後に変わる場合がある。枚数や由来を残し、予約数だけ更新する。
+    for (const side of ['give', 'want']) {
+      const committed = new Map((board.own?.[side] || []).map(c => [Number(c.catalog_id), c.committed]));
+      for (const [id, card] of draft[side]) card.committed = committed.get(id) || 0;
+    }
     $('#trade-draft-status').textContent = '下書きを復元しました。';
   }
   function validateTradeEditorStep(step) {
@@ -2005,7 +1756,7 @@ function mountTrade(view) {
     }
   }
   function goTradeEditorStep(target, { focus = true, skipValidation = false } = {}) {
-    if (pendingGiveConfirmation || $('#trade-publish').disabled) return false;
+    if ($('#trade-publish').disabled) return false;
     const next = Math.max(1, Math.min(4, Number(target) || 1));
     if (tradeWizardActive && !skipValidation && next > tradeWizardStep) {
       if (next > tradeWizardStep + 1 || !validateTradeEditorStep(tradeWizardStep)) return false;
@@ -2079,6 +1830,7 @@ function mountTrade(view) {
     $('#trade-draft-status').textContent = '入力内容はこの端末に自動保存されます。';
     restoreTradeDraft();
     if (giveId || wanted) tradeWizardStep = giveId ? 1 : 2;
+    else if (tradeParams.get('compose') === '1') tradeWizardStep = 1;
     syncNoteCount();
     $('#trade-advanced').open = false;
     updateAdvancedSummary();
@@ -2112,10 +1864,10 @@ function mountTrade(view) {
   function updateTradeActions() {
     const form = $('#trade-editor');
     const submit = $('#trade-publish');
-    const stepLabel = ['次へ：欲しい写真', '次へ：受渡し方法', '次へ：公開設定', submit.textContent];
+    const stepLabel = ['次へ：求める写真', '次へ：受渡し方法', '次へ：公開設定', submit.textContent];
     view.setActions(form.classList.contains('hidden') ? null : {
       label: tradeWizardActive ? stepLabel[tradeWizardStep - 1] : submit.textContent,
-      disabled: submit.disabled || pendingGiveConfirmation,
+      disabled: submit.disabled,
       save: !tradeWizardActive || tradeWizardStep === 4,
       cancelLabel: '募集一覧に戻る', cancel: () => { if (!submit.disabled) requestHideTradeEditor(); },
       primary: () => tradeWizardActive && tradeWizardStep < 4
@@ -2228,7 +1980,7 @@ function mountTrade(view) {
     content.append(usage);
     showTradeImageUsage(usage);
     content.append(tradeButton('画像を掲載', async event => {
-      if (await shareExchangePhotos(listing.token, listing.give, status, event.currentTarget, listing)) await loadTrade();
+      if (await shareExchangePhotos(listing.token, listing.give, status, event.currentTarget, listing)) await loadTrade(true);
       showTradeImageUsage(usage);
     }, 'btn primary', 'image'));
     if (listing.image_ids?.length) {
@@ -2238,7 +1990,7 @@ function mountTrade(view) {
         try {
           await unshareListingImages(listing.token);
           status.textContent = '画像を取り下げました。';
-          await loadTrade();
+          await loadTrade(true);
           showTradeImageUsage(usage);
         } catch (error) { status.textContent = tradeError(error); event.currentTarget.disabled = false; }
       }, 'btn danger', 'trash-2'));
@@ -2315,7 +2067,7 @@ function mountTrade(view) {
       exchangeCards(container, completed);
       status.textContent = '交換を完了し、双方の所持枚数と履歴に反映しました。';
       appendExchangeDownloads(container, status, completed);
-      await loadTrade();
+      await loadTrade(true);
     };
     const confirm = tradeButton('交換を完了', async () => {
       confirm.disabled = back.disabled = true;
@@ -2462,7 +2214,7 @@ function mountTrade(view) {
           area.replaceChildren();
           status.textContent = '交換が完了しました。';
           appendExchangeDownloads(area, status, latest);
-          await loadTrade();
+          await loadTrade(true);
           return;
         }
       } catch (error) {
@@ -2499,15 +2251,35 @@ function mountTrade(view) {
   function openComments(listing, trigger) {
     const { dialog, content, status } = exchangeDialog('公開コメント');
     dialog.classList.add('comment-dialog');
-    const heading = dialog.querySelector('h2');
+    mountComments(listing, { dialog, content, status, trigger, heading: dialog.querySelector('h2') });
+  }
+
+  function mountComments(listing, { dialog, content, status, heading, trigger }) {
+    const entries = new Map();
+    let replying = null;
+    let canReply = false;
     const count = tradeElement('span', '', 'trade-tag');
-    const order = tradeElement('small', '新しい順', 'comment-order hidden');
-    heading.append(count, order);
+    heading.append(count);
+    let threaded = true;
+    const order = tradeElement('div', '', 'comment-order hidden');
+    order.setAttribute('role', 'group');
+    order.setAttribute('aria-label', 'コメントの表示方法');
+    for (const [value, label] of [[true, '返信をまとめる'], [false, '新着順']]) {
+      const button = tradeButton(label, () => {
+        if (value === threaded) return;
+        threaded = value;
+        for (const option of order.children) option.setAttribute('aria-pressed', String(button === option));
+        paintComments();
+        scroll.scrollTop = 0;
+      }, 'comment-order-btn');
+      button.setAttribute('aria-pressed', String(value === threaded));
+      order.append(button);
+    }
     const toolbar = tradeElement('div', '', 'comment-toolbar');
     const refresh = tradeButton('更新', () => update(), 'btn ghost', 'refresh-cw');
     toolbar.append(tradeElement('strong', listing.alias + 'さんの募集'), refresh);
     const notice = tradeElement('p', '', 'comment-notice');
-    notice.id = 'comment-notice';
+    notice.id = (dialog ? 'dialog-' : '') + 'comment-notice';
     notice.append(photoIcons.create('eye'), 'この募集を見られる人全員に公開されます。住所・電話番号・追跡番号などは書かないでください。');
     const scroll = tradeElement('div', '', 'comment-scroll');
     const list = tradeElement('ol', '', 'public-comments');
@@ -2523,17 +2295,29 @@ function mountTrade(view) {
     input.placeholder = 'この募集にコメントする';
     input.setAttribute('aria-label', '公開コメントの本文');
     const counter = tradeElement('span', '', 'muted');
-    counter.id = 'public-comment-length';
+    counter.id = (dialog ? 'dialog-' : '') + 'public-comment-length';
     const syncLength = bindCharCount(input, counter);
     input.setAttribute('aria-describedby', notice.id + ' ' + counter.id);
     const send = tradeButton('公開する', () => {
-      if (input.value.trim()) update({ action: 'comment_add', text: input.value.trim() });
+      if (input.value.trim()) update({ action: 'comment_add', text: input.value.trim(), parent_id: replying?.id });
     }, 'btn primary', 'send');
     const bar = tradeElement('div', '', 'comment-toolbar');
     bar.append(counter, send);
     const note = tradeElement('p', '', 'muted');
-    editor.append(input, bar);
-    content.append(toolbar, notice, scroll, status, note, editor);
+    const replyBar = tradeElement('div', '', 'comment-reply-bar hidden');
+    const replyTarget = tradeElement('span');
+    const cancel = tradeButton('', () => { selectParent(null); input.focus(); }, 'btn ghost', 'x');
+    cancel.setAttribute('aria-label', '返信をやめる');
+    replyBar.append(replyTarget, cancel);
+    editor.append(replyBar, input, bar);
+    function selectParent(item) {
+      replying = item;
+      replyBar.classList.toggle('hidden', !item);
+      replyTarget.textContent = item ? item.author + ' に返信　' + item.text : '';
+      input.placeholder = item ? '返信も全員に公開されます' : 'この募集にコメントする';
+      send.replaceChildren(photoIcons.create('send'), item ? '返信を公開' : '公開する');
+    }
+    content.append(toolbar, notice, order, scroll, status, note, editor);
     let busy = false;
     const syncSend = () => { send.disabled = busy || !input.value.trim(); };
     input.addEventListener('input', syncSend);
@@ -2562,13 +2346,59 @@ function mountTrade(view) {
           update({ action: 'comment_delete', id: item.id });
         }
       });
-      row.append(header, tradeElement('p', item.text));
+      row.append(header);
+      row.dataset.commentId = item.id;
+      if (item.parent_id) {
+        const target = item.parent_deleted ? '元のコメントは削除されました'
+          : (item.parent_author || '前のコメント') + ' への返信' + (entries.has(item.parent_id) ? '' : '（以前のコメント）');
+        row.append(tradeElement('small', target, 'comment-parent'));
+      }
+      row.append(tradeElement('p', item.text));
+      if (canReply) {
+        const reply = tradeButton('返信', () => {
+          if (busy) return;
+          selectParent(item);
+          input.focus({ preventScroll: true });
+          input.scrollIntoView({ block: 'center', behavior: 'instant' });
+        }, 'btn ghost comment-reply', 'message-circle');
+        reply.setAttribute('aria-label', item.author + ' に返信');
+        row.append(reply);
+      }
       return row;
+    }
+
+    // 新しい親から表示し、各スレッドは古い返信からたどる。カーソルの境界を越えて
+    // 親が読み込まれたら枝を接続し直す。深い返信も画面の幅は確保する。
+    function paintComments() {
+      const rows = [...entries.values()].sort((a, b) => b.at - a.at || b.id.localeCompare(a.id));
+      const children = new Map();
+      const roots = [];
+      for (const item of rows) {
+        if (!threaded || !entries.has(item.parent_id)) { roots.push(item); continue; }
+        if (!children.has(item.parent_id)) children.set(item.parent_id, []);
+        children.get(item.parent_id).push(item);
+      }
+      const fragment = document.createDocumentFragment();
+      const pending = roots.reverse().map(item => ({ item, depth: 0, group: fragment }));
+      while (pending.length) {
+        const { item, depth, group } = pending.pop();
+        const row = commentRow(item);
+        if (depth || item.parent_id) row.classList.add('is-reply');
+        group.append(row);
+        if (!children.has(item.id)) continue;
+        let branch = group;
+        if (depth < 24) {
+          branch = tradeElement('ol', '', depth < 2 ? 'comment-branch' : 'comment-branch deep');
+          row.append(branch);
+        }
+        for (const child of children.get(item.id)) pending.push({ item: child, depth: depth + 1, group: branch });
+      }
+      list.replaceChildren(fragment);
     }
 
     async function update(change, before) {
       if (busy) return;
-      busy = refresh.disabled = older.disabled = input.readOnly = true;
+      busy = refresh.disabled = older.disabled = input.readOnly = cancel.disabled = true;
       syncSend();
       status.textContent = change ? '更新中…' : '読み込み中…';
       try {
@@ -2577,30 +2407,53 @@ function mountTrade(view) {
         const data = change ? await post(tradeApi, { ...change, token: listing.token })
           : await api(tradeApi + '?' + params, { signal, cache: 'no-store' });
         listing.comment_count = data.total;
-        trigger.replaceChildren(photoIcons.create('message-circle'), commentButtonLabel(data.total));
-        if (!dialog.open) return;
+        trigger?.replaceChildren(photoIcons.create('message-circle'), commentButtonLabel(data.total));
+        if (!active() || (dialog && !dialog.open)) return;
+        const previousCursor = next;
+        const extended = entries.size > 50;
+        if (!before && !change) {
+          entries.clear();
+          scroll.scrollTop = 0;
+        }
         if (change?.action === 'comment_add') {
           input.value = '';
           syncLength();
+          selectParent(null);
         }
-        if (!before) {
-          list.replaceChildren();
-          scroll.scrollTop = 0;
+        if (change?.action === 'comment_delete') {
+          entries.delete(change.id);
+          for (const child of entries.values()) {
+            if (child.parent_id === change.id) { child.parent_deleted = true; child.parent_author = null; }
+          }
+          if (replying?.id === change.id) selectParent(null);
         }
-        next = data.next;
+        for (const item of data.comments) entries.set(item.id, item);
+        next = change && extended ? previousCursor : data.next;
+        canReply = !!(state.user && data.open);
         older.classList.toggle('hidden', !next);
         empty.classList.toggle('hidden', data.total > 0);
         count.textContent = data.total + '件';
         order.classList.toggle('hidden', data.total < 2);
-        list.append(...data.comments.map(commentRow));
+        paintComments();
+        if (change?.action === 'comment_add') {
+          const added = data.comments.find(item => item.mine);
+          if (added) list.querySelector('[data-comment-id="' + added.id + '"]')?.scrollIntoView({ block: 'nearest' });
+        }
         status.textContent = '';
         note.textContent = !data.open ? 'この募集では新しいコメントを受け付けていません。'
           : !state.user ? '投稿するにはログインしてください。'
           : data.author === '参加者' ? '表示名は募集ごとに自動で付きます。' : '「' + data.author + '」として投稿します。';
         editor.classList.toggle('hidden', !data.open || !state.user);
       } catch (err) {
+        if (err.data?.error === 'parent_missing') {
+          selectParent(null);
+          status.textContent = '返信先が削除されました。本文は残してあります。';
+          return;
+        }
         if (err.status === 404 && !change) {
+          entries.clear();
           list.replaceChildren();
+          order.classList.add('hidden');
           count.textContent = note.textContent = '';
           older.classList.add('hidden');
           empty.classList.add('hidden');
@@ -2610,7 +2463,7 @@ function mountTrade(view) {
           : err.data?.error === 'closed' ? 'この募集のコメント受付は終了しました。'
           : err.status === 404 ? '募集またはコメントが見つかりません。更新してください。' : tradeError(err);
       } finally {
-        busy = refresh.disabled = older.disabled = input.readOnly = false;
+        busy = refresh.disabled = older.disabled = input.readOnly = cancel.disabled = false;
         syncSend();
       }
     }
@@ -2655,7 +2508,7 @@ function mountTrade(view) {
       if (!plan.confirmed.me && !await depositPlanImages(plan, status)) { button.disabled = false; return; }
       const result = await post(tradeApi, { action: 'plan_agree', id: plan.id, revision: plan.revision, on: !plan.confirmed.me });
       if (result.done) {
-        await loadTrade();
+        await loadTrade(true);
         toast('交換が完了しました。所持枚数に反映しました', 'success');
       } else if (result.agreed) {
         toast('交換予定として確定しました', 'success');
@@ -2680,7 +2533,7 @@ function mountTrade(view) {
       if (!plan.handover.me && !await depositPlanImages(plan, status)) { button.disabled = false; return; }
       const result = await post(tradeApi, { action: 'plan_handover_confirm', id: plan.id, revision: plan.revision, on: !plan.handover.me });
       if (result.done) {
-        await loadTrade();
+        await loadTrade(true);
         toast('交換が完了しました。所持枚数に反映しました', 'success');
         reopen();
         if (result.plan.want.length && result.plan.exchange_token) openExchange(result.plan.exchange_token);
@@ -2732,7 +2585,7 @@ function mountTrade(view) {
     openPlanEditor(null, async plan => {
       try {
         await post(tradeApi, { action: 'plan_complete', id: plan.id });
-        if (await loadTrade()) toast('あなたの所持に反映しました', 'success');
+        if (await loadTrade(true)) toast('あなたの所持に反映しました', 'success');
       } catch (err) { toast(tradeError(err), 'error'); }
       refreshPanelContext();
     }, { quick: true, manual: true, prefill });
@@ -2762,9 +2615,9 @@ function mountTrade(view) {
     content.append(list, tradeButton('予定にない相手と交換する', () => { dialog.close(); qrWithoutPlan(); }, 'btn', 'plus'));
   }
   function qrWithoutPlan() {
-    const own = board.own;
+    const own = board.own && availableListing(board.own);
     // 募集が無くても、数枚だけ選んですぐ QR 交換できる
-    if (!own) { startQuickExchange(); return; }
+    if (!own || (!own.give.length && !own.want.length)) { startQuickExchange(); return; }
     // 募集中は渡す写真を選んで QR を出し、一時停止・期限切れは自分の募集カードと同じ選択肢を出す
     if (!own.paused && !expired(own)) showExchangeQr(own);
     else chooseTradeCompletion(own);
@@ -3389,7 +3242,7 @@ function mountTrade(view) {
               exchangeCards(waitBox, latest);
               appendExchangeDownloads(content, status, latest);
               status.textContent = '相手が確認し、交換が完了しました。双方の所持枚数と履歴に反映しました。';
-              await loadTrade();
+              await loadTrade(true);
               return;
             }
             if (!latest.proposal) {
@@ -3649,6 +3502,7 @@ function mountTrade(view) {
     row.setAttribute('aria-label', '郵送の進み具合');
     const date = at => at ? new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric' }).format(at * 1000) : '';
     for (const [step, label, at] of [['shipped', '発送済み', plan.shipped_at], ['received', '到着', plan.received_at]]) {
+      if (!plan[step === 'shipped' ? 'give' : 'want'].length) continue;
       const pill = tradeElement('button', '', 'trade-progress-pill' + (at ? ' is-on' : ''));
       pill.type = 'button';
       pill.setAttribute('aria-pressed', String(Boolean(at)));
@@ -3664,7 +3518,7 @@ function mountTrade(view) {
     async function clearProgress(step) {
       try {
         const result = await post(tradeApi, { action: 'plan_progress', id: plan.id, step, on: false });
-        if (result.applied) await loadTrade();
+        if (result.applied) await loadTrade(true);
         reopen();
         toast(result.applied ? '記録を取り消し、所持も戻しました' : '記録を取り消しました', 'success');
       } catch (err) { toast(tradeError(err)); }
@@ -3673,7 +3527,7 @@ function mountTrade(view) {
       const { dialog, content, status } = exchangeDialog(step === 'shipped' ? '発送を記録' : '到着を記録');
       const reflects = !plan.shared || plan.agreed;
       content.append(tradeElement('p', step === 'shipped'
-        ? reflects ? '発送を記録すると、渡す写真があなたの所持から外れて募集にも反映されます。' : '発送を記録します。提案への合意のあとで反映されます。'
+        ? reflects ? '発送を記録すると、渡す写真があなたの所持から外れます。' : '発送を記録します。提案への合意のあとで反映されます。'
         : reflects ? '到着を記録すると、受け取る写真があなたの所持に追加されます（郵送のQR交換は要りません）。' : '到着を記録します。提案への合意のあとで反映されます。', 'muted trade-hint'));
       let tracking = null;
       if (step === 'shipped') {
@@ -3693,7 +3547,7 @@ function mountTrade(view) {
           if (step === 'shipped' && plan.shared && plan.agreed) await depositPlanImages(plan, status);
           const result = await post(tradeApi, { action: 'plan_progress', id: plan.id, step, tracking: number });
           dialog.close();
-          if (result.applied || result.done) await loadTrade();
+          if (result.applied || result.done) await loadTrade(true);
           reopen();
           toast(result.done ? '交換予定を完了にしました。所持に反映済みです'
             : result.applied ? (step === 'shipped' ? '発送を記録し、渡す写真を所持から外しました' : '到着を記録し、受け取る写真を所持に追加しました')
@@ -3722,39 +3576,44 @@ function mountTrade(view) {
     if (plan.note) section.append(tradeElement('p', plan.note, 'trade-note'));
     exchangeCards(section, plan);
     const reopen = reopenWith || (() => { dialog.close(); showTradePlans(); });
-    if (plan.status === 'planned') section.append(planProgress(plan, reopen));
+    if (plan.status === 'planned') {
+      section.append(tradeElement('p', plan.reflect_listing ? '募集に反映中' : '募集は変更しない', 'plan-reflect-note'));
+      section.append(planProgress(plan, reopen));
+    }
     if (plan.shared) {
       sharedPlanActions(section, plan, dialog, reopen, !reopenWith);
       return section;
     }
     if (plan.status === 'planned') {
       const actions = tradeElement('div', '', 'trade-plan-actions');
-      actions.append(tradeButton('QRを表示', () => { dialog.close(); showPlanQr(plan); }, 'btn primary', 'qr-code'));
-      actions.append(tradeButton('編集', () => { dialog.close(); openPlanEditor(plan, () => showTradePlans()); }, 'btn', 'sliders-horizontal'));
+      const inTransit = plan.applied?.give || plan.applied?.want;
+      if (!inTransit) actions.append(tradeButton('QRを表示', () => { dialog.close(); showPlanQr(plan); }, 'btn primary', 'qr-code'));
+      if (!inTransit) actions.append(tradeButton('編集', () => { dialog.close(); openPlanEditor(plan, () => showTradePlans()); }, 'btn', 'sliders-horizontal'));
       actions.append(tradeButton('完了にする', async event => {
         const button = event.currentTarget;
-        if (!await confirmDialog('この交換予定を完了にしますか？予定の内容が所持と募集に反映されます。', { okLabel: '完了にする', danger: false })) return;
+        if (!await confirmDialog(plan.reflect_listing ? '交換を完了して、所持と募集に反映しますか？' : '交換を完了して、所持に反映しますか？募集は変わりません。', { okLabel: '完了にする', danger: false })) return;
         button.disabled = true;
         try {
           await post(tradeApi, { action: 'plan_complete', id: plan.id });
-          const loaded = await loadTrade();
+          const loaded = await loadTrade(true);
           reopen();
           if (loaded) toast('交換予定を完了にしました', 'success');
         } catch (err) { toast(tradeError(err)); button.disabled = false; }
       }, 'btn', 'check'));
-      actions.append(tradeButton('取り消す', async event => {
+      if (!inTransit) actions.append(tradeButton('取り消す', async event => {
         const button = event.currentTarget;
-        if (!await confirmDialog('この交換予定を取り消しますか？確定していた枚数は募集の残りに戻ります。', { okLabel: '取り消す' })) return;
+        if (!await confirmDialog(plan.reflect_listing ? 'この予定を取り消すと、予定分が募集に戻ります。取り消しますか？' : 'この交換予定を取り消しますか？', { okLabel: '取り消す' })) return;
         button.disabled = true;
         try {
           await post(tradeApi, { action: 'plan_cancel', id: plan.id });
-          const loaded = await loadTrade();
+          const loaded = await loadTrade(true);
           reopen();
           if (loaded) toast('交換予定を取り消しました', 'success');
         } catch (err) { toast(tradeError(err)); button.disabled = false; }
       }, 'btn', 'rotate-ccw'));
       section.append(actions);
     }
+    if (plan.status === 'planned') return section;
     const sub = tradeElement('div', '', 'trade-plan-actions');
     sub.append(tradeButton('削除', async event => {
       const button = event.currentTarget;
@@ -3762,7 +3621,7 @@ function mountTrade(view) {
       button.disabled = true;
       try {
         await post(tradeApi, { action: 'plan_delete', id: plan.id });
-        const loaded = await loadTrade();
+        const loaded = await loadTrade(true);
         reopen();
         if (loaded) toast('交換予定を削除しました', 'success');
       } catch (err) { toast(tradeError(err)); button.disabled = false; }
@@ -3791,7 +3650,7 @@ function mountTrade(view) {
         button.disabled = true;
         try {
           await post(tradeApi, { action: 'plan_cancel', id: plan.id });
-          await loadTrade();
+          await loadTrade(true);
           reopen();
           toast(plan.agreed ? '交換予定を取り消しました' : '提案を取り消しました', 'success');
         } catch (err) { toast(tradeError(err)); button.disabled = false; }
@@ -3915,7 +3774,7 @@ function mountTrade(view) {
       return wrap;
     };
     const planFields = [
-      textField('partner_name', '相手の名前', seed?.partner_name || (quick ? '相手' : ''), { maxLength: 80 }),
+      textField('partner_name', '相手の名前（任意）', seed?.partner_name || (quick ? '相手' : ''), { maxLength: 80, placeholder: 'あとから入力できます' }),
       textField('partner_contact', '相手のXユーザー名（任意）', seed?.partner_contact, { maxLength: 16, placeholder: '@なしで入力', username: true }),
       textField('date', '日付（任意）', seed?.date, { type: 'date' }),
       textField('time', '時刻（任意）', seed?.time, { type: 'time' }),
@@ -3944,111 +3803,189 @@ function mountTrade(view) {
     const candidateBoxes = {};
     const candidateStatus = {};
     const selectedBoxes = {};
-    const queries = { give: '' };
-    let wantResults = [];
-    let wantVersion = 0;
-
+    const adjustButtons = {};
+    const pages = ['give', 'want', 'review'];
+    const labels = ['渡す', '受け取る', '確認'];
+    let pageIndex = 0;
+    let ownItems = board.own;
+    const pagesByKey = {};
+    const tabs = tradeElement('div', '', 'plan-steps');
+    const review = tradeElement('section', '', 'plan-review trade-fields');
+    const recap = tradeElement('div', '', 'plan-recap');
+    const reflect = tradeElement('input');
+    reflect.type = 'checkbox';
+    reflect.checked = !manual && (seed?.reflect_listing ?? !quick);
+    reflect.setAttribute('role', 'switch');
+    const reflectLabel = tradeElement('label', '', 'check-control plan-reflect');
+    reflectLabel.append(quick ? 'この交換を募集に反映' : 'この予定を募集に反映', reflect);
+    const effect = tradeElement('p', '', 'plan-effect');
+    effect.setAttribute('aria-live', 'polite');
+    const rules = tradeElement('div', '', 'plan-reflection');
+    rules.append(reflectLabel, effect);
+    const info = tradeElement('div', '', 'trade-fields plan-optional');
+    info.append(planFields[0], when, planFields[4], planFields[1], planFields[5]);
+    if (quick) info.classList.add('hidden');
+    review.append(recap, rules, info);
+    if (!manual) review.append(shareWrap);
+    else rules.classList.add('hidden');
+    reflect.addEventListener('change', () => { renderRecap(); savePlanDraft(); });
+    shareImages.addEventListener('change', () => savePlanDraft());
+    dialog.classList.add('plan-editor');
+    const summaries = {};
+    const pageButtons = pages.map((key, index) => {
+      const button = tradeButton('', () => go(index), 'plan-step');
+      const caption = tradeElement('span', labels[index]);
+      summaries[key] = tradeElement('small', '');
+      button.append(caption, summaries[key]);
+      tabs.append(button);
+      return button;
+    });
+    dialog.querySelector('h2').after(tabs);
+    const sideLabel = side => side === 'give' ? '渡す写真' : '受け取る写真';
+    const totalOf = side => [...selected[side].values()].reduce((n, c) => n + Number(c.quantity), 0);
+    // 編集中の予定分は予約数から外し、もう一度選べるようにする。
+    function fromListing(side) {
+      const existing = new Map((plan?.reflect_listing ? plan[side] : []).map(card => [Number(card.catalog_id), card.quantity]));
+      return (ownItems?.[side] || []).map(card => ({
+        ...card, quantity: Number(card.quantity) - Math.max(0, (card.committed || 0) - (existing.get(Number(card.catalog_id)) || 0)),
+      })).filter(card => card.quantity > 0);
+    }
+    function renderRecap() {
+      recap.replaceChildren();
+      const impact = [];
+      for (const side of ['give', 'want']) {
+        const listed = new Map(fromListing(side).map(c => [Number(c.catalog_id), c.quantity]));
+        const head = tradeElement('div', '', 'plan-recap-head');
+        head.append(tradeElement('strong', sideLabel(side) + '　' + totalOf(side) + '枚'),
+          tradeButton('変更', () => go(side === 'give' ? 0 : 1), 'btn ghost', 'pencil'));
+        recap.append(head);
+        if (!selected[side].size) recap.append(tradeElement('p', 'なし', 'muted'));
+        for (const [id, card] of selected[side]) {
+          const row = tradeElement('div', '', 'plan-recap-row');
+          row.append(tradeElement('span', photoLabel(card)), tradeElement('b', card.quantity + '枚'));
+          const count = listed.get(id);
+          if (reflect.checked && count) {
+            const diff = Math.min(count, card.quantity);
+            impact.push(diff);
+            row.append(tradeElement('small', diff === count ? '募集から非表示' : '募集に残るのは ' + (count - diff) + '枚'));
+          } else if (reflect.checked && !count) {
+            row.append(tradeElement('small', '現在の募集にはありません', 'muted'));
+          }
+          recap.append(row);
+        }
+      }
+      effect.textContent = reflect.checked
+        ? (impact.length ? '予定分を引き、残りがゼロになった写真を非表示にします。予定を取り消すと表示が戻ります。' : '募集と同じ写真だけが対象です。今の募集に変更はありません。')
+        : '募集はそのまま残ります。渡す写真の枚数は予約し、交換した分だけ所持に反映します。';
+      summaries.review.textContent = manual ? '所持に反映' : reflect.checked ? '募集に反映' : '募集は維持';
+    }
     function renderSelected(side) {
       const container = selectedBoxes[side];
       container.replaceChildren();
-      const entries = [...selected[side].values()];
-      if (!entries.length) {
-        container.append(tradeElement('p', 'まだ選ばれていません。', 'muted trade-hint'));
-        return;
-      }
-      for (const card of entries) {
-        const row = tradeElement('div', '', 'field-label settle-row');
-        const caption = tradeElement('label', photoLabel(card));
-        const amount = tradeElement('input');
-        amount.type = 'number';
-        amount.inputMode = 'numeric';
-        amount.enterKeyHint = 'done';
-        amount.min = '1';
-        amount.max = String(maxFor(side, card));
-        amount.step = '1';
-        amount.value = String(card.quantity);
-        amount.setAttribute('aria-label', photoLabel(card) + 'の枚数');
-        const stepper = tradeElement('span', '', 'trade-settle-stepper');
-        const minus = tradeButton('', () => step(-1), 'btn', 'minus');
-        const plus = tradeButton('', () => step(1), 'btn', 'plus');
+      const count = selected[side].size;
+      summaries[side].textContent = count ? count + '種・' + totalOf(side) + '枚' : '未選択';
+      adjustButtons[side].classList.toggle('hidden', count === 0);
+      if (!count) return;
+      const h4 = tradeElement('h4', '選んだ写真');
+      h4.tabIndex = -1;
+      const heading = tradeElement('div', '', 'plan-selection-head');
+      heading.append(h4, tradeButton('候補に戻る', () => {
+        dialog.scrollTop = 0;
+        adjustButtons[side].focus({ preventScroll: true });
+      }, 'btn ghost', 'chevron-up'));
+      container.append(heading);
+      for (const [id, card] of selected[side]) {
+        const row = tradeElement('div', '', 'plan-item');
+        const caption = tradeElement('div', '', 'plan-item-title');
+        caption.append(tradeElement('strong', card.member_name + '　' + card.pose), tradeElement('span', card.kind_name));
         const remove = tradeButton('', () => {
-          selected[side].delete(Number(card.catalog_id));
+          selected[side].delete(id);
           renderSelected(side);
           renderCandidates(side);
           savePlanDraft();
         }, 'trade-picked-remove', 'x');
         remove.setAttribute('aria-label', photoLabel(card) + 'を外す');
-        const syncButtons = () => {
-          minus.disabled = card.quantity <= 1;
-          plus.disabled = card.quantity >= maxFor(side, card);
-        };
-        const step = delta => {
-          card.quantity = Math.max(1, Math.min(maxFor(side, card), card.quantity + delta));
-          amount.value = String(card.quantity);
-          syncButtons();
-          savePlanDraft();
-        };
-        amount.addEventListener('change', () => {
-          const value = Math.floor(amount.valueAsNumber);
-          if (!value || value < 1) { amount.value = String(card.quantity); return; }
-          card.quantity = Math.min(maxFor(side, card), value);
-          amount.value = String(card.quantity);
-          syncButtons();
+        const max = maxFor(side, card);
+        const problem = tradeElement('small', '予約分を除くと残り' + max + '枚です。選び直してください。', 'error');
+        const amount = quantityPicker(photoLabel(card), card.quantity, Math.max(1, max), quantity => {
+          problem.remove();
+          card.quantity = quantity;
+          summaries[side].textContent = selected[side].size + '種・' + totalOf(side) + '枚';
+          const choice = candidateBoxes[side].querySelector('[data-plan-id="' + id + '"]');
+          if (choice) choiceState(choice, card, true, quantity + '枚選択');
           savePlanDraft();
         });
-        stepper.append(minus, amount, plus, remove);
-        syncButtons();
-        row.append(caption, stepper);
+        row.append(caption, amount.row, remove);
+        if (max < Number(card.quantity)) row.append(problem);
         container.append(row);
       }
     }
 
+    const source = { give: 'stock', want: fromListing('want').length ? 'listing' : 'catalog' };
+    const sourceButtons = { give: new Map(), want: new Map() };
+    const searches = {};
+    const resultLimit = { give: 36, want: 36 };
+    let wantResults = [];
+    let wantVersion = 0;
+    const candidatesFor = side => {
+      if (source[side] === 'listing') return fromListing(side);
+      if (source[side] === 'stock') return [...stock.values()];
+      if (source[side] === 'wishes') return [...wishes.values()];
+      return wantResults;
+    };
     function renderCandidates(side) {
       const box = candidateBoxes[side];
-      if (!box) return;
-      box.replaceChildren();
-      const entries = side === 'give'
-        ? [...stock.values()].filter(card => textMatches(photoLabel(card), queries.give)).slice(0, 80)
-          .map(card => ({ ...card, held: Number(card.quantity), quantity: availableOf(card) }))
-        : wantResults;
-      if (candidateStatus[side]) {
-        candidateStatus[side].textContent = entries.length ? ''
-          : side === 'give'
-            ? (queries.give ? '条件に合う所持写真がありません。' : '譲れる所持写真がありません。')
-            : 'メンバーと衣装名で検索してください。';
+      const note = candidateStatus[side];
+      const search = searches[side];
+      const mode = source[side];
+      for (const [key, button] of sourceButtons[side]) {
+        button.setAttribute('aria-pressed', String(mode === key));
       }
-      if (!entries.length) return;
-      box.append(tradePhotoTable(tradePhotoGroups(entries), side === 'give' ? '譲れる写真' : '探している写真', (cell, card) => {
+      const isCatalog = mode === 'catalog';
+      search.placeholder = isCatalog ? 'メンバーと衣装名で検索' : 'メンバー・衣装・ポーズで絞り込み';
+      box.replaceChildren();
+      const results = candidatesFor(side).filter(card => isCatalog || textMatches(photoLabel(card), search.value));
+      if (!results.length) {
+        note.textContent = isCatalog && !search.value.trim() ? '募集にない写真も、カタログから選べます。'
+          : search.value.trim() ? '条件に合う写真がありません。'
+          : mode === 'listing' ? (side === 'want' ? '求めるリストは空です。カタログからも選べます。' : '譲るリストは空です。所持からも選べます。')
+          : mode === 'wishes' ? '欲しい写真はまだありません。' : '所持写真はまだありません。';
+        return;
+      }
+      note.textContent = results.length + '種の候補　・　' + (side === 'give' && reserved.size ? '予約分を除いた枚数' : 'ポーズを押して選択');
+      const visible = results.slice(0, resultLimit[side]);
+      box.append(photoChoices(visible, sideLabel(side), card => {
         const id = Number(card.catalog_id);
+        const max = maxFor(side, card);
+        const updateChoice = () => {
+          const selectedCard = selected[side].get(id);
+          const caption = selectedCard ? selectedCard.quantity + '枚選択'
+            : side === 'give' ? max > 0 ? '残り ' + max + '枚' : '予約済み' : '';
+          choiceState(button, card, !!selectedCard, caption);
+        };
         const button = tradeButton('', () => {
-          const existing = selected[side].get(id);
-          if (existing) {
-            if (existing.quantity < maxFor(side, existing)) existing.quantity++;
-          } else {
-            if (selected[side].size >= 30) { status.textContent = '譲・求はそれぞれ30種まで選べます。'; return; }
-            if (selected[side === 'give' ? 'want' : 'give'].has(id)) {
-              status.textContent = '同じ生写真を譲と求の両方に入れることはできません。';
-              return;
-            }
-            selected[side].set(id, { ...card, catalog_id: id, quantity: 1 });
+          if (selected[side].has(id)) selected[side].delete(id);
+          else {
+            if (selected[side].size >= 30) { note.textContent = 'それぞれ30種までです。'; return; }
+            if (selected[side === 'give' ? 'want' : 'give'].has(id)) { note.textContent = '同じ写真を渡す側と受け取る側の両方には選べません。'; return; }
+            const { member_name, kind_name, pose } = card;
+            selected[side].set(id, { catalog_id: id, member_name, kind_name, pose, quantity: 1 });
           }
-          status.textContent = '';
+          updateChoice();
           renderSelected(side);
-          renderCandidates(side);
           savePlanDraft();
-        }, 'trade-matrix-choice');
-        const isSelected = selected[side].has(id);
-        button.setAttribute('aria-pressed', String(isSelected));
-        const fullyReserved = side === 'give' && card.quantity < 1;
-        if (side === 'give') button.textContent = fullyReserved ? '予約済' : card.quantity + '枚';
-        if (isSelected || side === 'want') button.append(photoIcons.create(isSelected ? 'check' : 'plus'));
-        button.disabled = fullyReserved;
-        button.setAttribute('aria-label', photoLabel(card) + (side === 'give'
-          ? (fullyReserved ? ' 他の交換予定で予約済み' : ' 譲れる' + card.quantity + '枚'
-            + (card.held > card.quantity ? '（' + (card.held - card.quantity) + '枚は予約済み）' : '')) : ''));
-        cell.append(button);
+        }, 'photo-choice');
+        button.disabled = max < 1 && !selected[side].has(id);
+        button.dataset.planId = String(id);
+        updateChoice();
+        return button;
       }));
+      if (results.length > visible.length) box.append(tradeButton('さらに表示', () => {
+        resultLimit[side] += 36;
+        renderCandidates(side);
+      }, 'btn block'));
     }
+
 
     // 未登録の写真は利用者の確認後、通常の所持追加と同じAPIで登録する。
     // 交換を取り消しても、実物の所持記録は残す。
@@ -4125,54 +4062,76 @@ function mountTrade(view) {
       });
     }
 
-    for (const [side, label] of [['give', '譲る写真'], ['want', '受け取る写真']]) {
-      content.append(tradeElement('h3', label));
-      if (side === 'give') content.append(tradeButton('カタログから追加（未登録も可）', pickFromCatalog, 'btn', 'plus'));
-      const search = tradeElement('input');
+    let timer;
+    for (const side of ['give', 'want']) {
+      const panel = pagesByKey[side] = tradeElement('section', '', 'plan-pick');
+      const caption = tradeElement('div', '', 'plan-selection-head');
+      const adjust = adjustButtons[side] = tradeButton('枚数を調整', () => {
+        const selectedTitle = selectedBoxes[side].querySelector('h4');
+        selectedTitle?.focus({ preventScroll: true });
+        selectedTitle?.scrollIntoView({ block: 'start' });
+      }, 'btn ghost hidden', 'chevron-down');
+      caption.append(tradeElement('h3', sideLabel(side)), adjust);
+      panel.append(caption);
+      const variants = side === 'give' ? [['stock', '所持から'], ['listing', '譲るリスト']]
+        : [['listing', '求めるリスト'], ['wishes', '欲しい写真'], ['catalog', 'カタログ']];
+      const tabs = tradeElement('div', '', 'plan-sources');
+      const search = searches[side] = tradeElement('input');
       search.type = 'search';
+      search.className = 'trade-plan-search';
       search.autocomplete = 'off';
       search.enterKeyHint = 'search';
-      search.className = 'trade-plan-search';
-      search.placeholder = side === 'give' ? 'メンバー・衣装・ポーズで絞り込み' : 'メンバーと衣装名で検索';
-      search.setAttribute('aria-label', label + 'を探す');
-      content.append(search);
-      const picked = tradeElement('div', '', 'trade-plan-selected');
-      selectedBoxes[side] = picked;
-      content.append(picked);
-      const note = tradeElement('p', '', 'trade-plan-candidate-status');
+      search.setAttribute('aria-label', sideLabel(side) + 'を探す');
+      const note = candidateStatus[side] = tradeElement('p', '', 'trade-plan-candidate-status');
       note.setAttribute('role', 'status');
-      candidateStatus[side] = note;
-      content.append(note);
-      const candidates = tradeElement('div');
-      candidateBoxes[side] = candidates;
-      content.append(candidates);
-      if (side === 'give') {
-        bindSearchInput(search, () => { queries.give = search.value; renderCandidates('give'); });
-      } else {
-        let timer;
-        bindSearchInput(search, () => {
-          clearTimeout(timer);
-          const query = search.value.trim();
-          timer = setTimeout(async () => {
-            if (!query) { wantResults = []; renderCandidates('want'); return; }
-            const version = ++wantVersion;
-            candidateStatus.want.textContent = '検索中…';
-            try {
-              const { groups } = await api('api/catalog.php?action=search&q=' + encodeURIComponent(query), { signal });
-              if (version !== wantVersion || !dialog.open) return;
-              wantResults = groups.flatMap(group => group.poses.map(pose => ({
-                ...pose, member_name: group.member_name, kind_name: group.kind_name,
-              })));
-              renderCandidates('want');
-            } catch {
-              if (version === wantVersion) candidateStatus.want.textContent = '検索できませんでした。通信を確認してもう一度入力してください。';
-            }
-          }, 250);
-        });
+      const results = candidateBoxes[side] = tradeElement('div', '', 'plan-pool');
+      const selection = selectedBoxes[side] = tradeElement('div', '', 'trade-plan-selected');
+      for (const [key, name] of variants) {
+        const button = tradeButton(name, () => {
+          if (source[side] === key) return;
+          source[side] = key;
+          search.value = '';
+          if (side === 'want') { wantVersion++; wantResults = []; clearTimeout(timer); }
+          resultLimit[side] = 36;
+          renderCandidates(side);
+        }, 'plan-source');
+        sourceButtons[side].set(key, button);
+        tabs.append(button);
       }
+      panel.append(tabs, search, note, results);
+      if (side === 'give') panel.append(tradeButton('未登録の写真を追加', pickFromCatalog, 'btn ghost block', 'plus'));
+      panel.append(selection);
+      content.append(panel);
+      search.addEventListener('input', () => {
+        resultLimit[side] = 36;
+        if (source[side] !== 'catalog') return renderCandidates(side);
+        clearTimeout(timer);
+        wantResults = [];
+        const version = ++wantVersion;
+        const query = search.value.trim();
+        if (!query) return renderCandidates(side);
+        results.replaceChildren();
+        note.textContent = '検索中…';
+        timer = setTimeout(async () => {
+          try {
+            const { groups } = await api('api/catalog.php?action=search&q=' + encodeURIComponent(query), { signal });
+            if (version !== wantVersion || !dialog.open) return;
+            wantResults = groups.flatMap(group => group.poses.map(pose => ({
+              ...pose, member_name: group.member_name, kind_name: group.kind_name,
+            })));
+            renderCandidates('want');
+          } catch {
+            if (version === wantVersion) note.textContent = '検索できませんでした。通信を確認してもう一度入力してください。';
+          }
+        }, 250);
+      });
       renderSelected(side);
       renderCandidates(side);
     }
+    dialog.addEventListener('close', () => { clearTimeout(timer); wantVersion++; }, { once: true });
+    pagesByKey.review = review;
+    content.append(review);
+
 
     // 交換予定の下書き: 入力のたびに端末へ自動保存し、閉じるときは保存するか確認する。
     const planKey = quick ? (manual ? 'manual' : 'quick') : String(plan?.id || prefill?.draftKey || 'new');
@@ -4180,9 +4139,11 @@ function mountTrade(view) {
       fields: Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value])),
       give: [...selected.give.values()],
       want: [...selected.want.values()],
+      revision: plan?.revision,
+      reflect_listing: reflect.checked, share_images: shareImages.checked,
     });
     const planSignature = data => JSON.stringify({
-      fields: data.fields,
+      fields: data.fields, reflect: data.reflect_listing, share: data.share_images,
       give: data.give.map(({ catalog_id, quantity }) => [Number(catalog_id), Number(quantity)]).sort((a, b) => a[0] - b[0]),
       want: data.want.map(({ catalog_id, quantity }) => [Number(catalog_id), Number(quantity)]).sort((a, b) => a[0] - b[0]),
     });
@@ -4193,7 +4154,11 @@ function mountTrade(view) {
       else storePlanDraft(planKey, { saved: Date.now(), ...data });
     }
     const storedPlan = loadPlanDrafts()[planKey];
-    if (storedPlan?.fields && !(quick && prefill)) {
+    if (storedPlan?.fields && !(quick && prefill) && (!plan || !storedPlan.revision || storedPlan.revision === plan.revision)) {
+      if (!manual) {
+        reflect.checked = storedPlan.reflect_listing ?? reflect.checked;
+        shareImages.checked = storedPlan.share_images ?? shareImages.checked;
+      }
       for (const [key, input] of Object.entries(fields)) {
         if (storedPlan.fields[key] != null) input.value = storedPlan.fields[key];
       }
@@ -4240,28 +4205,25 @@ function mountTrade(view) {
     api(tradeApi + '?action=plans', { signal }).then(({ plans }) => {
       if (!dialog.open || !active()) return;
       for (const other of plans) {
-        if (other.status !== 'planned' || other.id === plan?.id) continue;
+        if (other.status !== 'planned' || other.id === plan?.id || other.applied?.give) continue;
         for (const card of other.give) {
           const id = Number(card.catalog_id);
           reserved.set(id, (reserved.get(id) || 0) + Number(card.quantity));
         }
       }
       if (!reserved.size) return;
-      for (const [id, card] of [...selected.give]) {
-        const max = maxFor('give', card);
-        if (max < 1) selected.give.delete(id); else card.quantity = Math.min(Number(card.quantity), max);
-      }
       renderSelected('give');
       renderCandidates('give');
-      if (!status.textContent) status.textContent = '他の交換予定で確定している枚数は、予約済みとして除いています。';
+
     }).catch(() => {});
     const save = tradeButton(manual ? '所持に反映する' : quick ? 'QRコードで交換する' : plan ? '交換予定を更新' : '交換予定を登録', async () => {
       const body = {
         action: 'plan_save',
         id: plan?.id || '',
-        ...(plan?.shared ? { revision: plan.revision } : {}),
+        ...(plan ? { revision: plan.revision } : {}),
+        reflect_listing: reflect.checked,
         partner_user_id: plan?.partner_user_id || prefill?.partner_user_id || null,
-        partner_name: fields.partner_name.value.trim(),
+        partner_name: fields.partner_name.value.trim() || '交換相手',
         partner_contact: fields.partner_contact.value.trim(),
         date: fields.date.value,
         time: fields.time.value,
@@ -4271,11 +4233,15 @@ function mountTrade(view) {
         want: [...selected.want.values()].map(({ catalog_id, quantity }) => ({ catalog_id, quantity })),
         share_images: shareImages.checked,
       };
-      if (!body.partner_name) {
-        status.textContent = '相手の名前を入力してください。';
-        fields.partner_name.setAttribute('aria-invalid', 'true');
-        fields.partner_name.focus();
-        fields.partner_name.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
+      if (body.partner_contact && !/^@?[a-zA-Z0-9_]{1,15}$/.test(body.partner_contact)) {
+        status.textContent = 'Xユーザー名は英数字と下線で15文字以内にしてください。';
+        fields.partner_contact.setAttribute('aria-invalid', 'true');
+        fields.partner_contact.focus();
+        return;
+      }
+      if (body.give.some(card => card.quantity > maxFor('give', card))) {
+        go(0);
+        status.textContent = 'ほかの予定分を除いた所持枚数を超えています。渡す写真を見直してください。';
         return;
       }
       if (!body.give.length && !body.want.length) {
@@ -4293,21 +4259,54 @@ function mountTrade(view) {
         const saved = await post(tradeApi, body);
         storePlanDraft(planKey, null);
         dialog.close();
-        await loadTrade();
-        if (onSaved) onSaved({
+        await loadTrade(true);
+        if (active() && onSaved) await onSaved({
           ...body, id: saved.id, status: 'planned', plan: saved.plan || null,
           give: [...selected.give.values()], want: [...selected.want.values()],
         });
         if (!manual) toast(quick ? 'QRコードを準備します' : plan ? '交換予定を更新しました' : '交換予定を登録しました', 'success');
       } catch (error) {
         status.textContent = tradeError(error);
+        revealFeedback(status);
       } finally {
         save.disabled = close.disabled = false;
       }
     }, 'btn primary');
     const saveBar = tradeElement('div', '', 'trade-plan-savebar');
-    saveBar.append(save);
+    const back = tradeButton('戻る', () => go(pageIndex - 1), 'btn plan-back');
+    const next = tradeButton('', () => go(pageIndex + 1), 'btn primary');
+    saveBar.append(back, next, save);
     content.append(saveBar);
+    function go(index) {
+      if (save.disabled || index < 0 || index >= pages.length) return;
+      pageIndex = index;
+      status.textContent = '';
+      for (const [i, name] of pages.entries()) {
+        pagesByKey[name].classList.toggle('hidden', i !== index);
+        if (index === i) pageButtons[i].setAttribute('aria-current', 'step');
+        else pageButtons[i].removeAttribute('aria-current');
+      }
+      if (index !== 2) renderCandidates(pages[index]);
+      renderRecap();
+      back.classList.toggle('hidden', index === 0);
+      next.classList.toggle('hidden', index === 2);
+      save.classList.toggle('hidden', index !== 2);
+      next.replaceChildren(index === 0 ? '受け取る写真を選ぶ' : '内容を確認する', photoIcons.create('arrow-right'));
+      dialog.scrollTop = 0;
+      pageButtons[index].focus({ preventScroll: true });
+    }
+    const restored = status.textContent;
+    go(0);
+    status.textContent = restored;
+    if (sharedView && !ownItems) {
+      api(tradeApi + '?action=own_items', { signal, cache: 'no-store' }).then(({ own }) => {
+        if (!active() || !dialog.open || !own) return;
+        ownItems = own;
+        if (pageIndex === 0 && fromListing('want').length) source.want = 'listing';
+        if (pageIndex < 2) renderCandidates(pages[pageIndex]);
+        renderRecap();
+      }).catch(() => { status.textContent = '自分の募集を読み込めません。カタログから写真を選べます。'; });
+    }
   }
 
   function showPlanQr(plan) {
@@ -4336,7 +4335,7 @@ function mountTrade(view) {
       try {
         await post(tradeApi, { action: 'plan_complete', id: plan.id });
         dialog.close();
-        if (await loadTrade()) toast('あなたの所持に反映しました', 'success');
+        if (await loadTrade(true)) toast('あなたの所持に反映しました', 'success');
         refreshPanelContext();
       } catch (err) { toast(tradeError(err), 'error'); button.disabled = false; }
     }));
@@ -4409,6 +4408,8 @@ function mountTrade(view) {
     }, 'btn', 'check'));
   }
   function openSettlement(listing, { give: presetGive = [] } = {}) {
+    listing = availableListing(listing);
+    if (!listing.give.length && !listing.want.length) return startManualExchange({ give: [], want: [] });
     const preset = new Map(presetGive.map(card => [Number(card.catalog_id), Number(card.quantity)]));
     const dialog = tradeElement('dialog', '', 'surface-panel trade-copy-dialog trade-settle-dialog');
     const title = tradeElement('h2', '交換済みを所持に反映');
@@ -4490,7 +4491,7 @@ function mountTrade(view) {
       try {
         await post(tradeApi, { action: 'settle', token: listing.token, revision: listing.revision, operation_id: pending.id, ...selection });
         dialog.close();
-        if (await loadTrade()) toast('交換した枚数を所持リストに反映しました', 'success');
+        if (await loadTrade(true)) toast('交換した枚数を所持リストに反映しました', 'success');
       } catch (err) {
         error.textContent = err.data?.error === 'trade_settlement_quantity' ? '募集にある枚数の範囲で入力してください。' : tradeError(err);
       } finally { save.disabled = cancel.disabled = false; }
@@ -4513,7 +4514,7 @@ function mountTrade(view) {
         view.navigate(listingUrl({ token: result.token }), { replace: true });
         return;
       }
-      if (await loadTrade()) toast('共有リンクを更新しました');
+      if (await loadTrade(true)) toast('共有リンクを更新しました');
     } catch (err) { showTradeMessage(tradeError(err)); }
     finally { button.disabled = false; }
   }
@@ -4521,14 +4522,14 @@ function mountTrade(view) {
     if (!await confirmDialog('この募集を終了しますか？共有リンクからも表示されなくなります。', { okLabel: '募集を終了' })) return;
     try {
       await post(tradeApi, { action: 'close', token: listing.token, revision: listing.revision });
-      if (await loadTrade()) toast('募集を終了しました', 'success');
+      if (await loadTrade(true)) toast('募集を終了しました', 'success');
     } catch (err) { showTradeMessage(tradeError(err)); }
   }
   async function toggleTradePause(listing, button) {
     button.disabled = true;
     try {
       await post(tradeApi, { action: 'set_paused', token: listing.token, revision: listing.revision, paused: !listing.paused });
-      if (await loadTrade()) toast(listing.paused ? '募集を再開しました' : '募集を一時停止しました', 'success');
+      if (await loadTrade(true)) toast(listing.paused ? '募集を再開しました' : '募集を一時停止しました', 'success');
     } catch (err) { showTradeMessage(tradeError(err)); }
     finally { button.disabled = false; }
   }
@@ -4611,6 +4612,19 @@ function mountTrade(view) {
     tradeSearchTimer = setTimeout(renderTradeBoard, 120);
   };
   for (const field of ['trade-find-give', 'trade-find-want', 'trade-event-search']) bindSearchInput($('#' + field), scheduleTradeBoard);
+  $('#trade-match-toggle').addEventListener('click', () => {
+    $('#trade-mutual').checked = !$('#trade-mutual').checked && !$('#trade-mutual-only').checked;
+    $('#trade-mutual-only').checked = false;
+    renderTradeBoard();
+  });
+  $('#trade-shortcuts').addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || !boardLoaded) return;
+    const method = button.getAttribute('aria-pressed') === 'true' ? '' : button.dataset.method;
+    $('#trade-mode').value = method === 'today' ? 'live' : method;
+    $('#trade-date').value = method === 'today' ? board.today : '';
+    renderTradeBoard();
+  });
   $('#trade-today').addEventListener('click', () => {
     if (!board.today) return;
     const todayActive = $('#trade-today').getAttribute('aria-pressed') === 'true';
@@ -4711,7 +4725,7 @@ function mountTrade(view) {
       return;
     }
     const submit = $('#trade-publish');
-    if (submit.disabled || pendingGiveConfirmation) return;
+    if (submit.disabled) return;
     if (tradeWizardActive && ![1, 2, 3, 4].every(validateTradeEditorStep)) return;
     const body = { action: 'publish', revision: draft.revision, token: draft.token };
     for (const side of ['give', 'want']) {
@@ -4757,16 +4771,16 @@ function mountTrade(view) {
       const updating = Boolean(board.own);
       const wantImages = $('#edit-listing-images').checked;
       hideTradeEditor();
-      if (await loadTrade()) {
+      if (await loadTrade(true)) {
         toast(updating ? '募集を更新しました' : '募集を公開しました', 'success');
         // 募集に画像を載せる／取り下げる（トグルの状態に合わせる）
         const own = board.own;
         if (own && !wantImages && own.image_ids?.length) {
           await unshareListingImages(own.token).catch(error => toast(tradeError(error), 'error'));
-          await loadTrade();
+          await loadTrade(true);
         } else if (own && wantImages && !own.paused && own.give.length) {
           const status = { set textContent(text) { $('#trade-feedback').textContent = text; } };
-          if (await shareExchangePhotos(own.token, own.give, status, document.createElement('button'), own)) await loadTrade();
+          if (await shareExchangePhotos(own.token, own.give, status, document.createElement('button'), own)) await loadTrade(true);
         }
       }
     } catch (err) {
@@ -4777,6 +4791,8 @@ function mountTrade(view) {
     }
   });
 
+  $('#trade-tour').hidden = !state.user || sharedView;
+  $('#trade-tour').addEventListener('click', () => openPhotoGuide('trade'));
   $('#trade-history').classList.toggle('hidden', !state.user || sharedView);
   $('#trade-history').addEventListener('click', showExchangeHistory);
   $('#trade-plans').classList.toggle('hidden', !state.user || sharedView);
@@ -4824,7 +4840,7 @@ function mountTrade(view) {
   return loadTrade().then(async loaded => {
     // 会場で読み取りを開いたときに困らないよう、表示が落ち着いてから読み取り部品を端末に入れておく
     if (active() && state.user) warmJsQr();
-    if (!active() || !loaded || !state.user || sharedView || (!tradeParams.has('give') && !tradeParams.has('want'))) return;
+    if (!active() || !loaded || !state.user || sharedView || (!tradeParams.has('give') && !tradeParams.has('want') && tradeParams.get('compose') !== '1')) return;
     const wanted = wishes.get(Number(tradeParams.get('want')));
     if (active()) openTradeEditor(Number(tradeParams.get('give')), wanted);
   });

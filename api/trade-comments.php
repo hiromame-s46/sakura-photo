@@ -26,6 +26,8 @@ function listing_comments(PDO $pdo, ?int $uid, array $input, string $today, stri
         require_once __DIR__ . '/trade-comment-report.php';
         ensure_comment_report_table($pdo);
     }
+    require_once __DIR__ . '/trade-plans.php';
+    ensure_trade_plans_table($pdo);
     $pdo->beginTransaction();
     $lock = $action !== 'read' && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
     $query = $pdo->prepare('SELECT * FROM trade_listings WHERE token = ? AND (live_date IS NULL OR live_date >= ?)' . $lock);
@@ -34,6 +36,10 @@ function listing_comments(PDO $pdo, ?int $uid, array $input, string $today, stri
     $listing = $row ? trade_listing($row) : null;
     if (!$listing || $listing['paused'] || $listing['visibility'] !== 'public') json_out(['error' => 'not_found'], 404);
     $owner = (int)$row['user_id'];
+    if ($uid !== $owner && ($action === 'read' || $action === 'comment_add')) {
+        $visible = listing_with_plans($listing, plans_commitments_map($pdo, [$owner])[$owner] ?? []);
+        if (!$visible['give'] && !$visible['want']) json_out(['error' => 'not_found'], 404);
+    }
     $open = $listing['accept_comments'];
     if ($action === 'comment_report') report_listing_comment($pdo, $uid, $input, $token, $id);
     if ($action === 'comment_delete') {
@@ -51,6 +57,13 @@ function listing_comments(PDO $pdo, ?int $uid, array $input, string $today, stri
     }
     if ($action === 'comment_add') {
         if (!$open) json_out(['error' => 'closed'], 403);
+        $parentId = $input['parent_id'] ?? null;
+        if ($parentId !== null) {
+            if (!is_string($parentId) || !preg_match('/^[a-f0-9]{24}$/D', $parentId)) json_out(['error' => 'invalid_trade'], 400);
+            $parent = $pdo->prepare('SELECT id FROM trade_public_comments WHERE listing_token = ? AND id = ?' . $lock);
+            $parent->execute([$token, $parentId]);
+            if (!$parent->fetchColumn()) json_out(['error' => 'parent_missing'], 404);
+        }
         $text = trade_text($input, 'text', 400);
         if (!preg_match('/[^\s\p{Z}\p{C}]/u', $text)) json_out(['error' => 'invalid_trade'], 400);
         $now = gettimeofday();
@@ -61,23 +74,33 @@ function listing_comments(PDO $pdo, ?int $uid, array $input, string $today, stri
         $id = sprintf('%06x', $now['usec']) . bin2hex(random_bytes(9));
         $pdo->prepare('INSERT INTO trade_public_comments (listing_token,id,user_id,author,body,created_at) VALUES (?,?,?,?,?,?)')
             ->execute([$token, $id, $uid, $author, $text, $now['sec']]);
+        if ($parentId !== null) {
+            $pdo->prepare('INSERT INTO trade_comment_replies (comment_id, parent_id) VALUES (?, ?)')
+                ->execute([$id, $parentId]);
+        }
     }
 
     // A stable cursor avoids duplicate entries when someone posts while older pages load.
     $before = $action === 'read' ? trade_text($input, 'before', 36) : '';
-    $sql = 'SELECT * FROM trade_public_comments WHERE listing_token = ?';
+    $sql = 'SELECT c.*, r.parent_id, p.id AS parent_exists, p.author AS parent_author
+            FROM trade_public_comments c
+            LEFT JOIN trade_comment_replies r ON r.comment_id = c.id
+            LEFT JOIN trade_public_comments p ON p.listing_token = c.listing_token AND p.id = r.parent_id
+            WHERE c.listing_token = ?';
     $params = [$token];
     if ($before !== '') {
         if (!preg_match('/^(\d{1,11}):([a-f0-9]{24})$/D', $before, $parts)) json_out(['error' => 'invalid_trade'], 400);
-        $sql .= ' AND (created_at < ? OR (created_at = ? AND id < ?))';
+        $sql .= ' AND (c.created_at < ? OR (c.created_at = ? AND c.id < ?))';
         array_push($params, $parts[1], $parts[1], $parts[2]);
     }
-    $query = $pdo->prepare($sql . ' ORDER BY created_at DESC, id DESC LIMIT 51');
+    $query = $pdo->prepare($sql . ' ORDER BY c.created_at DESC, c.id DESC LIMIT 51');
     $query->execute($params);
     $comments = [];
     foreach ($query as $comment) {
         $mine = $uid === (int)$comment['user_id'];
         $comments[] = ['id' => $comment['id'], 'author' => $comment['author'], 'mine' => $mine,
+            'parent_id' => $comment['parent_id'], 'parent_author' => $comment['parent_author'],
+            'parent_deleted' => $comment['parent_id'] !== null && $comment['parent_exists'] === null,
             'removable' => $mine || $uid === $owner, 'text' => $comment['body'], 'at' => (int)$comment['created_at']];
     }
     $total = (int)(listing_comment_counts($pdo, [$token])[$token] ?? 0);

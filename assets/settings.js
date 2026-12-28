@@ -36,8 +36,13 @@ function mountSettings(view) {
     refreshPhotoIcons();
   }
   $('#st-guide').addEventListener('click', () => openPhotoGuide());
-  $('#st-trade-guide').addEventListener('click', () => $('#st-trade-guide-dialog').showModal());
-  $('#st-trade-guide-close').addEventListener('click', () => $('#st-trade-guide-dialog').close());
+  $('#st-trade-guide').addEventListener('click', () => openPhotoGuide('trade'));
+  const tradeTab = $('#st-trade-tab');
+  tradeTab.checked = storageGet(tradeTabKey()) !== '1';
+  tradeTab.addEventListener('change', () => {
+    if (!storageSet(tradeTabKey(), tradeTab.checked ? '0' : '1')) toast('設定はこのタブを閉じるまで有効です。');
+    updateTradeTab('settings');
+  });
   $('#st-about').addEventListener('click', () => { location.href = './?about=1'; });
   $('#st-drive').addEventListener('click', () => {
     if (hasPhotoDrive()) toast('Google Driveに接続済みです。');

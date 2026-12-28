@@ -1,6 +1,6 @@
 'use strict';
 
-const shellCache = 'sakura-photos-shell-v224';
+const shellCache = 'sakura-photos-shell-v225';
 const root = new URL(self.registration.scope);
 const shellUrl = root.href;
 const pageNames = ['home', 'wishlist', 'add', 'trade', 'messages', 'settings'];
@@ -18,7 +18,7 @@ const resolve = path => new URL(path, root).href;
    版数は app.js の routeScripts とそろえること。 */
 const shellArt = [
   'assets/icons/sakura-photo.svg?v=1',
-  'assets/guide/pattern.svg?v=1', 'assets/guide/camera.svg?v=1', 'assets/guide/print.svg?v=1',
+  'assets/guide/pattern.svg?v=1', 'assets/guide/sakura.webp?v=1',
 ];
 /* 止まった接続（切断ではなく無応答）では fetch が失敗にもならず、
    再訪時に保存済みのシェルがあるのに真っ白のまま待ち続ける。
@@ -58,10 +58,10 @@ async function fetchOrCached(request, cached, onFresh) {
   return waited.response;
 }
 const routeWarmAssets = [
-  'assets/home.js?v=20261228-1',
-  'assets/wishlist.js?v=20261228-1',
-  'assets/settings.js?v=20261228-1',
-  'assets/lp.js?v=20261228-1',
+  'assets/home.js?v=20261229-1',
+  'assets/wishlist.js?v=20261229-1',
+  'assets/settings.js?v=20261229-1',
+  'assets/lp.js?v=20261229-1',
 ];
 
 async function warmAssets(urls) {

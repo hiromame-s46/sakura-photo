@@ -113,7 +113,9 @@ function mountWishlist(view) {
         link.href = 'trade?want=' + encodeURIComponent(photo.catalog_id);
         const icon = photoIcons.create('arrow-left-right');
         link.append(icon, document.createTextNode('募集に使う'));
-        const remove = wishButton('外す', 'x', () => saveWish(photo.catalog_id, 0, photo), 'btn ghost');
+        const remove = wishButton('', 'x', () => saveWish(photo.catalog_id, 0, photo), 'btn ghost');
+        remove.classList.add('wish-remove');
+        remove.setAttribute('aria-label', photo.member_name + ' ' + photo.pose + 'を外す');
         remove.disabled = wishMutation;
         if (wishMutation) {
           link.removeAttribute('href');
@@ -138,10 +140,9 @@ function mountWishlist(view) {
       const added = wishlist.some(item => Number(item.catalog_id) === Number(button.dataset.catalogId));
       button.disabled = wishMutation || added;
       button.setAttribute('aria-pressed', String(added));
-      const label = button.lastChild;
-      if (label && label.nodeType === Node.TEXT_NODE) {
-        label.textContent = added ? button.dataset.pose + ' 追加済み' : button.dataset.pose;
-      }
+      button.replaceChildren(photoIcons.create(added ? 'check' : 'plus'), wishNode('span', button.dataset.pose));
+      button.setAttribute('aria-label', button.dataset.pose + (added ? '、欲しい写真に追加済み' : 'を欲しい写真に追加'));
+      button.title = added ? '追加済み' : '欲しい写真に追加';
     });
   }
   async function saveWish(id, quantity, photo) {
@@ -159,7 +160,7 @@ function mountWishlist(view) {
         else wishlist.push(next);
       } else if (index >= 0) wishlist.splice(index, 1);
       await cachePhotoList('wishlist', wishlist);
-      toast(quantity ? '欲しい写真を更新しました' : '欲しい写真から外しました', 'success');
+      toast(quantity ? (index < 0 ? '欲しい写真に追加しました' : '欲しい写真を更新しました') : '欲しい写真から外しました', 'success');
     } catch (err) { toast(friendlyError(err), 'error'); }
     finally {
       wishMutation = false;

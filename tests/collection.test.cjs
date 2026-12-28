@@ -8,7 +8,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
 
-test('collection retries, CSV restore, and trade link access', async () => {
+async function withCatalog(run) {
   const root = mkdtempSync(join(tmpdir(), 'sakura-collection-'));
   const photos = join(root, 'photos');
   const setup = args => {
@@ -55,6 +55,14 @@ test('collection retries, CSV restore, and trade link access', async () => {
       });
     }
 
+    await run({ photos, root, request, setup });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('collection retries, CSV restore, and trade link access', () => withCatalog(
+  async ({ photos, root, request, setup }) => {
     // The Drive references here represent files already validated by the API.
     setup(['-r', `
       require $argv[1] . '/api/bootstrap.php';
@@ -662,7 +670,131 @@ test('collection retries, CSV restore, and trade link access', async () => {
     assert.equal((await request('trade', { query: 'action=comments&token=' + newToken })).data.total, 54);
     assert.equal((await request('trade', { cookie, body: { action: 'close', revision: 7, token: newToken } })).status, 200);
     fixture(`if ((int)$db->query('SELECT COUNT(*) FROM trade_public_comments')->fetchColumn() !== 0) exit(1);`);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
   }
-});
+));
+
+async function tradeFixture({ request, photos, setup }) {
+  setup(['-r', `require $argv[1];
+    $new = db()->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
+    foreach (['hana', 'ao'] as $name) $new->execute([$name, password_hash('demo1234', PASSWORD_DEFAULT)]);`, join(photos, 'api/bootstrap.php')]);
+  const login = async username => {
+    const auth = await request('auth', { body: { action: 'login', username, password: 'demo1234' } });
+    assert.equal(auth.status, 200);
+    return auth.headers.match(/^Set-Cookie: (PVSESSID=[^;]+)/mi)[1];
+  };
+  const owner = await login('demo');
+  const other = await login('hana');
+  const post = (body, cookie = owner) => request('trade', { cookie, body });
+  const get = (query, cookie) => request('trade', { query, cookie });
+  const cards = (catalog_id, quantity = 1) => [{ catalog_id, quantity }];
+  const give = cards(1, 3), want = cards(2);
+  const stock = async () => {
+    const { holdings } = (await request('holdings', { cookie: owner, query: 'action=list' })).data;
+    return Object.fromEntries(holdings.map(h => [h.catalog_id, Number(h.quantity)]));
+  };
+  assert.equal((await request('holdings', { cookie: owner, body: { action: 'add', items: give } })).status, 200);
+  const listing = { action: 'publish', revision: 0, alias: '検証用', mode: 'mail', give, want };
+  const published = await post(listing);
+  assert.equal(published.status, 200);
+  const token = published.data.token;
+  const current = async () => (await get('token=' + token)).data.listings[0];
+  return { owner, other, login, post, get, cards, stock, listing, token, current };
+}
+
+test('公開コメントの複数段の返信、他の募集への返信の拒否、削除済み親への参照', () => withCatalog(async deps => {
+  const { post, get, other, login, listing, token } = await tradeFixture(deps);
+  const third = await login('ao');
+  const second = (await post({ ...listing, give: [] }, other)).data.token;
+  assert.ok(second && second !== token);
+  const root = (await post({ action: 'comment_add', token, text: '交換できますか？' }, other)).data.comments[0];
+  const answer = { action: 'comment_add', token, text: 'はい', parent_id: root.id };
+  assert.equal((await post({ ...answer, parent_id: 'test' })).status, 400);
+  assert.equal((await post({ ...answer, token: second })).data.error, 'parent_missing');
+  const middle = (await post(answer)).data.comments[0];
+  assert.equal(middle.parent_id, root.id);
+  assert.equal(middle.parent_author, root.author);
+  assert.equal(middle.parent_deleted, false);
+  const leaf = (await post({ ...answer, text: 'ありがとうございました', parent_id: middle.id }, third)).data.comments[0];
+  assert.equal(leaf.parent_id, middle.id);
+  assert.equal(leaf.parent_author, '募集主');
+  const read = async () => (await get('action=comments&token=' + token)).data;
+  assert.equal((await read()).total, 3);
+  assert.equal((await post({ action: 'comment_delete', token, id: middle.id })).status, 200);
+  const after = await read();
+  assert.equal(after.total, 2);
+  assert.equal(after.comments[0].parent_id, middle.id);
+  assert.equal(after.comments[0].parent_deleted, true);
+  assert.equal(after.comments[0].parent_author, null);
+  assert.equal(after.comments[0].user_id, undefined);
+  assert.equal((await post({ ...answer, parent_id: middle.id })).data.error, 'parent_missing');
+  assert.equal((await post({ action: 'close', token, revision: 1 })).status, 200);
+  deps.setup(['-r', "require $argv[1]; if ((int) db()->query('SELECT COUNT(*) FROM trade_comment_replies')->fetchColumn()) exit(1);", join(deps.photos, 'api/bootstrap.php')]);
+}));
+
+test('予定別の反映設定、複数予定の合算、古いQR、取り消しと二重予約の防止', () => withCatalog(async deps => {
+  const { post, get, cards, current, token, other, owner, stock } = await tradeFixture(deps);
+  const create = { action: 'plan_save', partner_name: 'A', give: cards(1), want: [...cards(2), ...cards(3)] };
+  assert.equal((await post({ ...create, reflect_listing: 'false' })).status, 400);
+  const firstCode = await post({ action: 'start_exchange', token, revision: 1, give: cards(1, 3) });
+  assert.equal(firstCode.status, 200);
+  const a = (await post({ ...create, reflect_listing: true })).data.plan;
+  assert.equal(a.reflect_listing, true);
+  assert.equal((await get('exchange=' + firstCode.data.token, other)).status, 404);
+  const visible = await current();
+  assert.equal(visible.give[0].quantity, 2);
+  assert.equal(visible.give[0].committed, undefined);
+  assert.deepEqual(visible.want, []);
+  const own = (await get('', owner)).data.own;
+  assert.equal(own.give[0].quantity, 3);
+  assert.equal(own.give[0].committed, 1);
+  assert.equal(own.want[0].committed, 1);
+  const b = (await post({ ...create, partner_name: 'B', give: cards(1, 2), want: [], reflect_listing: false })).data.plan;
+  assert.equal(b.reflect_listing, false);
+  assert.equal((await current()).give[0].quantity, 2);
+  assert.equal((await post(create)).data.error, 'trade_reserved');
+  assert.notEqual((await post({ action: 'start_exchange', token, revision: 1, give: cards(1) })).status, 200);
+  const qr = (await post({ action: 'start_plan_exchange', plan_id: b.id })).data.token;
+  assert.equal((await get('exchange=' + qr, other)).status, 200);
+  const edit = { ...create, id: b.id, revision: b.revision, give: cards(1, 2), want: [], reflect_listing: true };
+  const changed = await post(edit);
+  assert.equal(changed.status, 200);
+  assert.equal((await post(edit)).data.error, 'plan_changed');
+  assert.equal((await get('exchange=' + qr, other)).status, 404);
+  assert.equal(await current(), undefined);
+  assert.equal((await get('', other)).data.listings.length, 0);
+  assert.equal((await get('action=comments&token=' + token, other)).status, 404);
+  assert.equal((await post({ action: 'plan_cancel', id: a.id })).status, 200);
+  assert.equal((await current()).give[0].quantity, 1);
+  assert.equal((await current()).want[0].catalog_id, 2);
+  assert.equal((await post({ action: 'plan_cancel', id: b.id })).status, 200);
+  assert.equal((await current()).give[0].quantity, 3);
+  assert.deepEqual(await stock(), { 1: 3 });
+}));
+
+test('受け取り・発送の取り消しでも二重に差し引かず、反映オフなら完了後も募集を残す', () => withCatalog(async deps => {
+  const { post, cards, current, stock } = await tradeFixture(deps);
+  const create = { action: 'plan_save', partner_name: 'A', give: cards(1), want: [...cards(2), ...cards(3)] };
+  const id = (await post(create)).data.id;
+  const progress = (step, on = true) => post({ action: 'plan_progress', id, step, on });
+  assert.equal((await progress('received')).data.done, false);
+  assert.deepEqual(await stock(), { 1: 3, 2: 1, 3: 1 });
+  assert.deepEqual((await current()).want, []);
+  assert.equal((await progress('received', false)).status, 200);
+  assert.deepEqual(await stock(), { 1: 3 });
+  assert.equal((await progress('shipped')).data.applied, true);
+  assert.equal((await progress('shipped')).data.applied, false);
+  assert.equal((await current()).give[0].quantity, 2);
+  assert.equal((await post({ action: 'plan_cancel', id })).data.error, 'plan_already_applied');
+  assert.equal((await progress('shipped', false)).data.applied, true);
+  assert.deepEqual(await stock(), { 1: 3 });
+  assert.equal((await progress('shipped')).data.done, false);
+  assert.equal((await progress('received')).data.done, true);
+  assert.deepEqual(await stock(), { 1: 2, 2: 1, 3: 1 });
+  assert.equal((await current()).give[0].quantity, 2);
+  assert.deepEqual((await current()).want, []);
+  assert.equal((await post({ action: 'plan_complete', id })).status, 404);
+  const off = (await post({ ...create, reflect_listing: false })).data.id;
+  assert.equal((await post({ action: 'plan_complete', id: off })).status, 200);
+  assert.deepEqual(await stock(), { 1: 1, 2: 2, 3: 2 });
+  assert.equal((await current()).give[0].quantity, 2);
+}));

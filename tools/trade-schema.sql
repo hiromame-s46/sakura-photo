@@ -99,6 +99,8 @@ CREATE TABLE IF NOT EXISTS trade_plans (
     give TEXT NOT NULL,
     want TEXT NOT NULL,
     status VARCHAR(10) NOT NULL DEFAULT 'planned',
+    reflect_listing INTEGER,
+    peer_reflect_listing INTEGER,
     exchange_token CHAR(32),
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL
@@ -120,4 +122,11 @@ CREATE TABLE IF NOT EXISTS trade_public_comments (
     PRIMARY KEY (listing_token, created_at, id),
     UNIQUE (id),
     FOREIGN KEY (listing_token) REFERENCES trade_listings(token) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+-- 削除された親の本文や投稿者は残さない。同じ募集かどうかは投稿時に確認する。
+CREATE TABLE IF NOT EXISTS trade_comment_replies (
+    comment_id CHAR(24) NOT NULL PRIMARY KEY,
+    parent_id CHAR(24) NOT NULL,
+    FOREIGN KEY (comment_id) REFERENCES trade_public_comments(id) ON DELETE CASCADE
 );

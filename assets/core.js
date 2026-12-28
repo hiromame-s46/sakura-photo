@@ -830,13 +830,19 @@ function idbDelete(key) { return idbTx('readwrite', store => { store.delete(key)
 /* ============ テンキー ============
    ネイティブ dialog のボトムシート。決定でのみコールバックを呼び、
    ✕・Esc・背景タップは取消として現在値を変えない。 */
+let tenkeyFirst = true, tenkeyMax = Infinity;
 let tenkeyCb = null, tenkeyVal = '1', tenkeyMin = 1, tenkeyMaxLen = 3, tenkeyOpener = null;
 function renderTenkey() {
   const display = $('#tenkey-display');
   display.textContent = tenkeyVal;
+  const ok = $('#tenkey [data-k="ok"]');
+  if (ok) ok.disabled = Number(tenkeyVal) > tenkeyMax;
   display.setAttribute('aria-label', `入力中 ${tenkeyVal}枚`);
 }
-function openTenkey(current, cb, min = 1) {
+function openTenkey(current, cb, min = 1, max = Infinity) {
+  tenkeyFirst = true;
+  tenkeyMax = max;
+  $('#tenkey-title').textContent = Number.isFinite(max) ? '枚数を入力（' + min + '〜' + max + '枚）' : '枚数を入力';
   const dialog = $('#tenkey');
   tenkeyMin = min;
   // 現在値が3桁を超えていても、その桁数までは編集できるようにして値を壊さない。
@@ -851,6 +857,7 @@ function openTenkey(current, cb, min = 1) {
 }
 function closeTenkey(commit) {
   const dialog = $('#tenkey');
+  if (commit && Number(tenkeyVal) > tenkeyMax) return;
   const cb = tenkeyCb;
   const opener = tenkeyOpener;
   tenkeyCb = null;
@@ -865,8 +872,9 @@ function closeTenkey(commit) {
 function pressTenkey(k) {
   if (k === 'ok') { closeTenkey(true); return; }
   if (k === 'bs') tenkeyVal = tenkeyVal.length > 1 ? tenkeyVal.slice(0, -1) : '0';
-  else if (tenkeyVal === '0') tenkeyVal = k;
+  else if (tenkeyFirst || tenkeyVal === '0') tenkeyVal = k;
   else if (tenkeyVal.length < tenkeyMaxLen) tenkeyVal += k;
+  tenkeyFirst = false;
   renderTenkey();
 }
 $$('.tenkey-grid button').forEach(btn =>
@@ -946,38 +954,58 @@ function renderAccountIcon() {
 // キーボード表示中は、画面下の操作帯を通常の配置に戻す。
 let keyboardMonitoring = false;
 function initMobileKeyboard() {
-  const viewport = window.visualViewport;
-  if (!viewport || keyboardMonitoring) return;
+  if (keyboardMonitoring) return;
   keyboardMonitoring = true;
-  const update = () => {
-    const focused = document.activeElement?.matches('textarea, input:not([type=checkbox]):not([type=file])');
-    const keyboardVisible = document.body.classList.contains('has-tabbar') && focused && viewport.scale === 1 && window.innerHeight - viewport.height > 150;
-    document.body.classList.toggle('keyboard-open', keyboardVisible);
-    if (keyboardVisible) {
-      document.body.style.setProperty('--photo-keyboard-inset', Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) + 'px');
-      document.body.style.setProperty('--photo-visual-height', viewport.height + 'px');
+  const vv = window.visualViewport;
+  const body = document.body;
+  const editable = node => node?.matches?.('textarea, [contenteditable="true"], input:is([type="text"],[type="email"],[type="search"],[type="tel"],[type="url"],[type="number"],[type="password"],:not([type])):not([readonly]):not([inputmode="none"])');
+  const mobile = () => matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  let height = window.innerHeight;
+  let waiting, frame;
+  function update() {
+    frame = 0;
+    const focused = editable(document.activeElement);
+    const visual = vv?.height ?? window.innerHeight;
+    // Android can resize both viewports. iOS can pan the visual one without resizing the page.
+    const delta = Math.max(window.innerHeight, height) - visual;
+    const shown = body.classList.contains('has-tabbar') && (focused || body.classList.contains('keyboard-open'))
+      && (mobile() || window.innerHeight - visual > 100) && delta > Math.min(112, height * .22);
+    if (!focused && !shown) height = window.innerHeight;
+    body.classList.toggle('keyboard-open', shown);
+    if (shown) {
+      body.classList.remove('keyboard-pending');
+      body.style.setProperty('--photo-keyboard-inset', Math.max(0, window.innerHeight - visual - (vv?.offsetTop || 0)) + 'px');
+      body.style.setProperty('--photo-visual-height', visual + 'px');
     } else {
-      document.body.style.removeProperty('--photo-keyboard-inset');
-      document.body.style.removeProperty('--photo-visual-height');
+      body.style.removeProperty('--photo-keyboard-inset');
+      body.style.removeProperty('--photo-visual-height');
     }
-  };
-  // scroll は高頻度に来るので、1フレームに1回へ間引く。
-  let updateQueued = false;
-  const queueUpdate = () => {
-    if (updateQueued) return;
-    updateQueued = true;
-    requestAnimationFrame(() => { updateQueued = false; update(); });
-  };
-  viewport.addEventListener('resize', queueUpdate);
-  viewport.addEventListener('scroll', queueUpdate);
-  document.addEventListener('focusin', update);
-  document.addEventListener('focusout', () => requestAnimationFrame(update));
+  }
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+  vv?.addEventListener('resize', schedule);
+  vv?.addEventListener('scroll', schedule);
+  window.addEventListener('resize', schedule);
+  window.addEventListener('orientationchange', () => { height = 0; schedule(); });
+  document.addEventListener('focusin', e => {
+    if (editable(e.target) && mobile()) {
+      height = Math.max(height, window.innerHeight);
+      body.classList.add('keyboard-pending');
+      clearTimeout(waiting);
+      waiting = setTimeout(() => { body.classList.remove('keyboard-pending'); update(); }, 700);
+    }
+    schedule();
+  });
+  document.addEventListener('focusout', () => {
+    requestAnimationFrame(() => {
+      if (!editable(document.activeElement)) body.classList.remove('keyboard-pending');
+      update();
+    });
+  });
 }
 function selectAppTab(active) {
-  // 欲しい写真はトレード画面（求）から開く画面なので、トレードのタブを選んだままにする
-  const selectedTab = active === 'wishlist' ? 'trade' : active;
+  const selectedTab = active === 'wishlist' ? 'home' : active;
   $$('.tabbar a').forEach(a => {
-    const current = (a.dataset.tab || a.getAttribute('href')) === selectedTab;
+    const current = !a.hidden && (a.dataset.tab || a.getAttribute('href')) === selectedTab;
     a.classList.toggle('active', current);
     if (current) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
