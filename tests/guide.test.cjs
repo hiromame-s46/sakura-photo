@@ -10,67 +10,71 @@ const file = name => readFileSync(join(__dirname, '..', name));
 const source = name => file(name).toString('utf8');
 
 // Exercise the guide's real event handlers with motion disabled. No network or holdings APIs.
-function guide({ ios = false, layout = false, seen = new Map() } = {}) {
+function guide({ ios = false, seen = new Map() } = {}) {
   const nodes = new Map();
+  const calls = [];
+  function Option(label, value) { return { label, value }; }
+  const node = () => Object.assign(new EventTarget(), {
+    dataset: {}, classList: { toggle() {}, remove() {} }, focus() {},
+    children: [], selectedIndex: -1, value: '',
+    setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
+    replaceChildren(...kids) { this.children = kids; this.selectedIndex = kids.length ? 0 : -1; },
+    append(...kids) { this.children.push(...kids); },
+    showModal() { this.open = true; },
+    close() { this.open = false; this.dispatchEvent(new Event('close')); },
+  });
   const get = key => {
-    if (!nodes.has(key)) {
-      const node = Object.assign(new EventTarget(), {
-        dataset: {}, classList: { toggle() {}, remove() {} }, focus() {},
-        getAttribute: name => node[name], setAttribute: (name, value) => { node[name] = value; },
-        showModal() { this.open = true; },
-        close() { this.open = false; this.dispatchEvent(new Event('close')); },
-      });
-      nodes.set(key, node);
-    }
+    if (!nodes.has(key)) nodes.set(key, node());
     return nodes.get(key);
   };
   const context = {
-    $: get, $$: () => [], document: Object.assign(new EventTarget(), { querySelector: () => null }),
+    $: get, $$: () => [], document: Object.assign(new EventTarget(), { querySelector: () => null, createElement: node }),
+    AbortController, Option, Event, photoIcons: { create: node }, normalizeJa: s => s, friendlyError: String,
+    post: (...args) => calls.push(args), api: (...args) => calls.push(args),
     navigator: { userAgent: ios ? 'iPhone' : 'desktop' }, matchMedia: () => ({ matches: false }),
     storageGet: key => seen.get(key), storageSet: (key, value) => seen.set(key, value),
     state: { user: { id: 2 } }, photosOffline: false, hasPhotoDrive: () => false, refreshPhotoIcons() {},
   };
-  if (layout) {
-    context.collectionLayout = () => context.collection;
-    context.mountLayoutChoice = (host, change) => { host.select = () => { context.collection = true; change(); }; };
-  }
   runInNewContext(source('assets/guide.js'), context);
   context.maybeShowPhotoGuide();
-  return { get, context, dialog: get('#photo-guide'), next: () => get('#guide-next').onclick() };
+  return { get, context, calls, dialog: get('#photo-guide'), next: () => get('#guide-next').onclick() };
 }
 
-test('初回ガイドの練習は所持データに触れず、スキップ後も設定から再表示できる', () => {
-  const { get, context, dialog, next } = guide();
+test('初回の2枚目でメンバー・衣装・ポーズ・枚数を練習でき、所持の登録も通信もしない', async () => {
+  const { get, calls, dialog, next } = guide();
   assert.equal(dialog.dataset.scene, 'welcome');
   next();
-  assert.equal(dialog.dataset.scene, 'collection');
-  get('#guide-try').onclick();
-  assert.match(get('#guide-count').textContent, /4 \/ 4/);
-  get('#guide-try').onclick();
-  assert.match(get('#guide-count').textContent, /3 \/ 4/);
+  assert.equal(dialog.dataset.scene, 'scan');
+  get('#guide-sample').dispatchEvent(new Event('click'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(get('#guide-member').value, 'さくら');
+  assert.equal(get('#guide-kind').children.length, 3);
+  assert.equal(get('#guide-submit').disabled, true);
+  get('#guide-kind').selectedIndex = 1;
+  get('#guide-kind').value = '春の制服';
+  get('#guide-kind').dispatchEvent(new Event('change'));
+  get('#guide-pose').children[3].onclick();
+  get('#guide-plus').dispatchEvent(new Event('click'));
+  assert.equal(get('#guide-amount').textContent, '2枚');
+  assert.equal(get('#guide-submit').disabled, false);
+  get('#guide-submit').dispatchEvent(new Event('click'));
+  assert.match(get('#guide-read-status').textContent, /さくら.*春の制服.*ヒキ.*2枚/);
+  assert.match(get('#guide-read-title').textContent, /練習が完了/);
+  assert.deepEqual(calls, []);
+  dialog.close();
+});
+
+test('表示設定にかかわらず共通のガイドを使い、iPhoneではホーム画面への追加も案内する', () => {
+  const seen = new Map([['pv_hide_trade_tab_2', '1'], ['pv_guide_seen_2', '2']]);
+  const { get, context, dialog, next } = guide({ ios: true, seen });
+  next();
   get('#guide-prev').onclick();
   get('#guide-skip').onclick();
   context.maybeShowPhotoGuide();
   assert.equal(dialog.open, false);
   context.openPhotoGuide();
-  assert.equal(dialog.open, true);
-  for (const scene of ['collection', 'scan', 'trade', 'drive']) {
-    next();
-    assert.equal(dialog.dataset.scene, scene);
-  }
-  next();
-  assert.equal(dialog.open, false);
-  context.state.user.id++;
-  context.maybeShowPhotoGuide();
-  assert.equal(dialog.open, true);
-});
-
-test('タブ選択のある版で所持管理中心を選ぶと、交換を飛ばしてiPhone用の手順に進む', () => {
-  const { get, dialog, next } = guide({ ios: true, layout: true });
-  next();
-  assert.equal(dialog.dataset.scene, 'layout');
-  get('#guide-layout').select();
-  for (const scene of ['collection', 'scan', 'drive', 'ios']) {
+  for (const scene of ['scan', 'collection', 'trade', 'drive', 'ios']) {
     next();
     assert.equal(dialog.dataset.scene, scene);
   }
@@ -78,26 +82,38 @@ test('タブ選択のある版で所持管理中心を選ぶと、交換を飛�
   assert.equal(progress.value, progress.max);
   next();
   assert.equal(dialog.open, false);
-});
-
-test('以前のガイドを見た端末でも公開コメント版を一度だけ案内する', () => {
-  const seen = new Map([['pv_guide_seen_2', '1'], ['pv_lp_seen', '1']]);
-  const { dialog } = guide({ seen });
+  assert.equal(seen.get('pv_hide_trade_tab_2'), '1');
+  context.state.user.id++;
+  context.maybeShowPhotoGuide();
   assert.equal(dialog.open, true);
-  dialog.close();
-  assert.ok(!guide({ seen }).dialog.open);
 });
 
-test('カメラの本体と写真のSVGがオフラインでも同じURLで使える', () => {
+test('トレード専用の案内は共通ガイドを閉じたあとも独立して再生できる', () => {
+  const seen = new Map([['pv_guide_seen_2', '3']]);
+  const { dialog, context, next } = guide({ seen });
+  assert.ok(!dialog.open);
+  context.openPhotoGuide('trade');
+  for (const scene of ['offer', 'talk', 'plan', 'handoff']) {
+    assert.equal(dialog.dataset.scene, scene);
+    next();
+  }
+  assert.equal(dialog.open, false);
+  context.maybeShowPhotoGuide();
+  assert.equal(dialog.open, false);
+  assert.equal(seen.size, 1);
+});
+
+test('オンボーディングと紹介ページのキャラクターや背景をオフラインで参照できる', () => {
   const css = source('assets/app.css');
   const worker = source('offline-worker.js');
-  for (const name of ['camera', 'print', 'pattern']) {
-    const path = 'guide/' + name + '.svg';
-    const url = css.split("url('" + path)[1]?.split("'")[0];
-    assert.ok(url?.startsWith('?v='));
-    assert.ok(worker.includes('assets/' + path + url));
-    assert.match(source('assets/' + path), /^<svg /);
-  }
+  const url = source('index.html').match(/assets\/guide\/sakura\.webp\?v=[\w.-]+/)[0];
+  assert.ok(worker.includes(url));
+  assert.equal(file(url.split('?')[0]).toString('ascii', 8, 12), 'WEBP');
+  const pattern = 'guide/pattern.svg';
+  const version = css.split("url('" + pattern)[1]?.split("'")[0];
+  assert.ok(version?.startsWith('?v='));
+  assert.ok(worker.includes('assets/' + pattern + version));
+  assert.match(source('assets/' + pattern), /^<svg /);
 });
 
 test('UIから指定したアイコンを角丸のSVGで描ける', () => {

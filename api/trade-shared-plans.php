@@ -93,8 +93,8 @@ function apply_plan_sides(PDO $pdo, array $plan, bool $recordedOnly): void {
         if (($plan[$appliedColumn] ?? null) !== null) continue;
         if (!$sideGive && !$sideWant) continue;
         if ($recordedOnly && ($plan[$dateColumn] ?? null) === null) continue;
-        if ($sideGive) apply_plan_give($pdo, $sideUid, $sideGive);
-        if ($sideWant) apply_plan_want($pdo, $sideUid, $sideWant);
+        if ($sideGive) apply_plan_give($pdo, $sideUid, $sideGive, plan_reflects($plan, $sideUid === $owner));
+        if ($sideWant) apply_plan_want($pdo, $sideUid, $sideWant, plan_reflects($plan, $sideUid === $owner));
         $pdo->prepare("UPDATE trade_plans SET $appliedColumn = ?, updated_at = ? WHERE id = ?")
             ->execute([time(), time(), $plan['id']]);
     }

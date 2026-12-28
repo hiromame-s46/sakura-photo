@@ -9,14 +9,14 @@ const appRoutes = {
 };
 /* ルート別遅延読み込み: 画面ごとの JS は遷移時に読む。版数はここが正で、
    offline-worker.js の routeWarmAssets（軽い画面だけ）とそろえること。 */
-const photoScanScript = 'assets/photo-scan.js?v=20261217-2';
+const photoScanScript = 'assets/photo-scan.js?v=20261229-1';
 const routeScripts = {
-  home: ['assets/home.js?v=20261228-1'],
-  wishlist: ['assets/wishlist.js?v=20261228-1'],
-  add: [photoScanScript, 'assets/trade-import.js?v=20261216-9', 'assets/add.js?v=20261228-1'],
+  home: ['assets/home.js?v=20261229-1'],
+  wishlist: ['assets/wishlist.js?v=20261229-1'],
+  add: [photoScanScript, 'assets/trade-import.js?v=20261216-9', 'assets/add.js?v=20261229-1'],
   // QR の読み取り部品（jsQR、約250KB）は、カメラで読み取るときだけ ensureJsQr() で読む
-  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/trade.js?v=20261228-1'],
-  settings: ['assets/settings.js?v=20261228-1'],
+  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/trade-export.js?v=20261229-1', 'assets/trade.js?v=20261229-1'],
+  settings: ['assets/settings.js?v=20261229-1'],
 };
 const appOutlet = $('#app-view');
 const appHeader = $('.app-header');
@@ -233,34 +233,17 @@ function leaveAppView(discard) {
   tenkeyCb = null;
   if (driveDialog?.open) driveDialog.close('navigation');
   if ($('#photo-guide').open) $('#photo-guide').close();
-  document.body.classList.remove('keyboard-open', 'collection-readonly');
+  document.body.classList.remove('keyboard-open', 'keyboard-pending', 'collection-readonly');
   document.body.style.overflow = '';
 }
 
-function layoutKey() { return 'pv_layout_' + state.user.id; }
-function collectionLayout() { return state.user && storageGet(layoutKey()) === 'collection'; }
-
-function updateLayout(name) {
-  const collection = collectionLayout() && name !== 'trade';
-  appNav.querySelector('[data-tab="wishlist"]').hidden = !collection;
-  appNav.querySelector('[data-tab="trade"]').hidden = collection;
+// Only the visibility of the Trade tab is a preference. Links stay usable in either state.
+function tradeTabKey() { return 'pv_hide_trade_tab_' + state.user.id; }
+function updateTradeTab(name) {
+  const hidden = storageGet(tradeTabKey()) === '1';
+  appNav.querySelector('[data-tab="trade"]').hidden = hidden;
+  appNav.classList.toggle('without-trade', hidden);
   selectAppTab(name);
-  for (const button of document.querySelectorAll('.layout-choice button')) {
-    button.setAttribute('aria-pressed', String((button.dataset.layout === 'collection') === Boolean(collectionLayout())));
-  }
-}
-
-function mountLayoutChoice(host, onChange) {
-  host.replaceChildren($('#layout-choice').content.cloneNode(true));
-  for (const button of host.querySelectorAll('button')) {
-    button.prepend(photoIcons.create(button.dataset.layout === 'collection' ? 'heart' : 'arrow-left-right'));
-    button.onclick = () => {
-      if (!storageSet(layoutKey(), button.dataset.layout)) toast('この端末では設定を保存できません');
-      updateLayout(currentView.name);
-      onChange?.();
-    };
-  }
-  updateLayout(currentView.name);
 }
 
 function showAppChrome(name, { guest = false, offline = false } = {}) {
@@ -272,10 +255,7 @@ function showAppChrome(name, { guest = false, offline = false } = {}) {
   initMobileKeyboard();
   document.body.classList.remove('gated');
   if (!guest && !offline) renderAccountIcon();
-  if (!guest) {
-    updateLayout(name);
-    if (name === 'settings' && $('#settings-layout')) mountLayoutChoice($('#settings-layout'));
-  }
+  if (!guest) updateTradeTab(name);
   if (!guest) syncOutboxNow(); // 端末に積んだ変更の件数表示と、通信できていれば送信
 }
 
@@ -491,8 +471,7 @@ async function bootPhotos() {
   }
 
   appOutlet.append($('#page-welcome').content.cloneNode(true));
-  await loadPhotoScript('../account/login-bridge.js?v=20261123-1').catch(() => {});
-  await loadPhotoScript('assets/lp.js?v=20261228-1');
+  await loadPhotoScript('assets/lp.js?v=20261229-1');
   refreshPhotoIcons();
 }
 

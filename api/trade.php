@@ -77,16 +77,6 @@ function trade_image_index(PDO $pdo, array $tokens): array {
     return $images;
 }
 
-/** 交換予定で確定している枚数を、募集の譲カードに committed として添える */
-function attach_plan_commitments(array $listing, array $committed): array {
-    foreach ($listing['give'] as &$card) {
-        $qty = (int)($committed[(int)$card['catalog_id']] ?? 0);
-        if ($qty > 0) $card['committed'] = $qty;
-    }
-    unset($card);
-    return $listing;
-}
-
 /** 募集の所有者の Buddies Account アイコン URL（user_id => URL）。未設定・取得失敗は欠落させる */
 function trade_owner_icons(array $rows): array {
     $icons = [];
@@ -152,8 +142,9 @@ if ($method === 'GET' && ($_GET['action'] ?? '') === 'own_items') {
     $stmt = db()->prepare('SELECT * FROM trade_listings WHERE user_id = ?');
     $stmt->execute([$uid]);
     $row = $stmt->fetch();
-    json_out(['own' => $row ? array_intersect_key(trade_listing($row),
-        array_flip(['token', 'revision', 'give', 'want'])) : null]);
+    require_once __DIR__ . '/trade-plans.php';
+    $own = $row ? listing_with_plans(trade_listing($row), plans_commitments_map(db(), [$uid])[$uid] ?? [], true) : null;
+    json_out(['own' => $own ? array_intersect_key($own, array_flip(['token', 'revision', 'give', 'want'])) : null]);
 }
 const TRADE_GUEST_PREVIEW = 3;
 if ($method === 'GET') {
@@ -200,11 +191,11 @@ if ($method === 'GET') {
         }
         require_once __DIR__ . '/trade-plans.php';
         $commitMap = plans_commitments_map($pdo, array_filter([(int)($row['user_id'] ?? 0), (int)($own['user_id'] ?? 0)]));
-        if ($listing) $listing = attach_plan_commitments($listing, $commitMap[(int)$row['user_id']] ?? []);
-        if ($owned) $owned = attach_plan_commitments($owned, $commitMap[(int)$own['user_id']] ?? []);
+        if ($listing) $listing = listing_with_plans($listing, $commitMap[(int)$row['user_id']] ?? []);
+        if ($owned) $owned = listing_with_plans($owned, $commitMap[(int)$own['user_id']] ?? [], true);
         json_out([
             'own' => $owned,
-            'listings' => $listing && !$listing['paused'] && ($uid === null || (int)$row['user_id'] !== $uid) ? [$listing] : [],
+            'listings' => $listing && ($listing['give'] || $listing['want']) && !$listing['paused'] && ($uid === null || (int)$row['user_id'] !== $uid) ? [$listing] : [],
             'today' => $today,
         ]);
     }
@@ -216,14 +207,20 @@ if ($method === 'GET') {
     $stmt->execute([$uid ?? 0, $today]);
     // 非公開・停止中の募集は、画像・評価・交換予定の取得前に除外する。
     $rows = [];
-    $total = 0;
     while ($row = $stmt->fetch()) {
         $listing = trade_listing($row);
         if ($listing['paused'] || $listing['visibility'] !== 'public') continue;
-        $total++;
-        if ($uid === null && $total > TRADE_GUEST_PREVIEW) continue;
         $rows[] = ['user_id' => $row['user_id'], 'token' => $row['token'], 'listing' => $listing];
     }
+    require_once __DIR__ . '/trade-plans.php';
+    $commitMap = plans_commitments_map($pdo, array_merge(array_column($rows, 'user_id'), $own ? [(int)$own['user_id']] : []));
+    // 全件が決まった募集は一時的に非表示。お試し表示の件数・上限にも含めない。
+    $rows = array_values(array_filter($rows, static function (array $row) use ($commitMap): bool {
+        $available = listing_with_plans($row['listing'], $commitMap[(int)$row['user_id']] ?? []);
+        return $available['give'] || $available['want'];
+    }));
+    $total = count($rows);
+    if ($uid === null) $rows = array_slice($rows, 0, TRADE_GUEST_PREVIEW);
     $savedContact = '';
     if ($uid !== null) {
         $contact = $pdo->prepare('SELECT contact FROM trade_contacts WHERE user_id = ?');
@@ -234,8 +231,6 @@ if ($method === 'GET') {
     $icons = trade_owner_icons(array_merge($rows, $own ? [$own] : []));
     require_once __DIR__ . '/trade-reviews.php';
     $reviewMap = trade_review_summaries($pdo, array_merge(array_column($rows, 'user_id'), $own ? [(int)$own['user_id']] : []));
-    require_once __DIR__ . '/trade-plans.php';
-    $commitMap = plans_commitments_map($pdo, array_merge(array_column($rows, 'user_id'), $own ? [(int)$own['user_id']] : []));
     $commentCounts = $uid === null ? [] : listing_comment_counts($pdo,
         array_merge(array_column($rows, 'token'), $own ? [$own['token']] : []));
     $withImages = static function (array $row) use ($commentCounts, $images, $icons, $commitMap, $reviewMap, $uid): array {
@@ -245,7 +240,7 @@ if ($method === 'GET') {
         $listing['icon'] = $icons[(int)$row['user_id']] ?? null;
         $listing['rating'] = $reviewMap[(int)$row['user_id']] ?? ['average' => null, 'count' => 0];
         if ($uid !== null) $listing += trade_image_access($listing['token']);
-        return attach_plan_commitments($listing, $commitMap[(int)$row['user_id']] ?? []);
+        return listing_with_plans($listing, $commitMap[(int)$row['user_id']] ?? [], (int)$row['user_id'] === $uid);
     };
     $listings = array_map($withImages, $rows);
     if ($uid === null) {
@@ -445,7 +440,7 @@ if (array_intersect(array_column($give, 'catalog_id'), array_column($want, 'cata
     json_out(['error' => 'trade_overlap'], 400);
 }
 require_once __DIR__ . '/trade-plans.php';
-foreach (plan_commitments($pdo, $uid) as $committedId => $committedQty) {
+foreach ((plans_commitments_map($pdo, [$uid])[$uid]['give'] ?? []) as $committedId => $committedQty) {
     $listedQty = 0;
     foreach ($give as $card) {
         if ((int)$card['catalog_id'] === $committedId) { $listedQty = (int)$card['quantity']; break; }

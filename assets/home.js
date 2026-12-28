@@ -931,7 +931,9 @@ function mountHome(view) {
     transferForm.classList.toggle('hidden', !open);
     transferButton.classList.toggle('hidden', open);
     transferButton.setAttribute('aria-expanded', String(open));
-    if (open) transferQty.focus();
+    if (open) requestAnimationFrame(() => {
+      if (!transferForm.classList.contains('hidden')) transferForm.scrollIntoView({ block: 'nearest' });
+    });
   }
   function transferTarget(d) {
     return d.holdings.find(h => !h.personal && Number(h.catalog_id) > 0);
@@ -942,17 +944,31 @@ function mountHome(view) {
   function transferDraft(own) {
     const token = own?.token || '';
     const revision = own?.revision || 0;
-    const saved = JSON.parse(storageGet(transferKey) || 'null');
-    if (saved && saved.token === token && saved.revision === revision) return saved;
+    let saved;
+    try { saved = JSON.parse(storageGet(transferKey) || 'null'); } catch { /* Start with the published list. */ }
+    if (Array.isArray(saved?.give) && Array.isArray(saved.want) && saved.token === token && saved.revision === revision) return saved;
     const pairs = cards => (cards || []).map(card => [Number(card.catalog_id), card]);
     return { token, revision, fields: {}, give: pairs(own?.give), want: pairs(own?.want) };
   }
-  function updateTransferButtons() {
-    const quantity = transferQty.valueAsNumber;
-    $('#detail-transfer-minus').disabled = !(quantity > 1);
-    $('#detail-transfer-plus').disabled = !(quantity < Number(transferQty.max));
-    $('#detail-transfer-save').disabled = !transferQty.validity.valid || transferButton.disabled;
-    $('#detail-transfer-save').textContent = transferQty.validity.valid ? quantity + '枚追加する' : '追加する';
+  let transferAmount = 1;
+  let transferLimit = 0;
+  let availableForDraft = 0;
+  function validTransfer() {
+    return Number.isInteger(transferAmount) && transferAmount >= 1 && transferAmount <= transferLimit;
+  }
+  function updateTransferButtons(quantity = transferAmount) {
+    transferAmount = Math.max(1, Math.min(transferLimit, quantity));
+    transferQty.textContent = transferAmount;
+    transferQty.setAttribute('aria-label', '追加する枚数 ' + transferAmount + '枚。テンキーで変更');
+    transferQty.disabled = transferLimit < 1;
+    $('#detail-transfer-minus').disabled = transferAmount <= 1;
+    $('#detail-transfer-plus').disabled = transferAmount >= transferLimit;
+    $('#detail-transfer-left').textContent = '手元に残る ' + Math.max(0, availableForDraft - transferAmount) + '枚';
+    const spares = availableForDraft - 1;
+    $('#detail-transfer-spares').classList.toggle('hidden', spares <= 0 || spares > transferLimit || spares === transferAmount);
+    $('#detail-transfer-spares').textContent = '1枚残して譲る（' + spares + '枚）';
+    $('#detail-transfer-save').disabled = !validTransfer() || transferButton.disabled;
+    $('#detail-transfer-save').textContent = transferAmount + '枚追加';
   }
   function renderTransfer(d) {
     if (collection.detail !== d) return;
@@ -966,14 +982,16 @@ function mountHome(view) {
     const owned = transferOwned(d, id);
     const left = Math.min(99, owned) - count;
     const reason = new Map(d.transfer.want).has(id) ? '「欲しい写真」に入っています。'
-      : !count && give.size >= 30 ? '譲渡リストは30種までです。'
+      : !count && give.size >= 30 ? '譲るリストは30種までです。'
       : left < 0 ? '所持枚数を超えています。募集を編集してください。' : '';
     transferStatus.textContent = [
-      count ? `${count}枚が譲渡リストに入っています。` : '',
+      count ? `${count}枚が譲るリストに入っています。` : '',
       listed !== count ? `下書き${count}枚・現在の募集${listed}枚` : '', reason,
     ].filter(Boolean).join(' ');
     transferButton.disabled = left <= 0 || !!reason;
-    transferQty.max = String(Math.max(0, left));
+    availableForDraft = owned - count;
+    transferLimit = Math.max(0, left);
+    $('#detail-transfer-view').classList.toggle('hidden', !count);
     if (transferButton.disabled) showTransferForm(false);
     updateTransferButtons();
   }
@@ -981,6 +999,7 @@ function mountHome(view) {
     showTransferForm(false);
     transferButton.disabled = true;
     transferStatus.textContent = '';
+    $('#detail-transfer-view').classList.add('hidden');
     if (!transferTarget(d) || !state.user || photosOffline) return;
     try {
       const { own } = await api('api/trade.php?action=own_items', { signal, cache: 'no-store' });
@@ -990,7 +1009,7 @@ function mountHome(view) {
       renderTransfer(d);
     } catch {
       if (collection.detail === d) {
-        transferStatus.textContent = '譲渡リストを取得できませんでした。タップして再試行できます。';
+        transferStatus.textContent = '譲るリストを取得できませんでした。タップして再試行できます。';
         transferButton.disabled = false;
       }
     }
@@ -999,39 +1018,38 @@ function mountHome(view) {
     const d = collection.detail;
     if (!d) return;
     if (!d.transfer) { loadTransfer(d); return; }
-    transferQty.value = '1';
-    updateTransferButtons();
+    updateTransferButtons(1);
     showTransferForm(true);
   });
-  transferQty.addEventListener('input', updateTransferButtons);
+  transferQty.addEventListener('click', () => {
+    if (transferLimit) openTenkey(transferAmount, updateTransferButtons, 1, transferLimit);
+  });
+  $('#detail-transfer-spares').addEventListener('click', () => updateTransferButtons(availableForDraft - 1));
   for (const [id, delta] of [['minus', -1], ['plus', 1]]) {
-    $('#detail-transfer-' + id).addEventListener('click', () => {
-      transferQty.value = String(Math.min(Number(transferQty.max), Math.max(1, transferQty.valueAsNumber + delta)));
-      updateTransferButtons();
-    });
+    $('#detail-transfer-' + id).addEventListener('click', () => updateTransferButtons(transferAmount + delta));
   }
   $('#detail-transfer-cancel').addEventListener('click', () => { showTransferForm(false); transferButton.focus(); });
   transferForm.addEventListener('submit', async event => {
     event.preventDefault();
     const d = collection.detail;
-    if (!d?.transfer || qtyConfirming || detailDeleting || transferButton.disabled || !transferQty.reportValidity()) return;
+    if (!d?.transfer || qtyConfirming || detailDeleting || transferButton.disabled || !validTransfer()) return;
     const card = transferTarget(d);
     const id = Number(card.catalog_id);
     const { member_name, kind_name, pose } = card;
-    const quantity = transferQty.valueAsNumber;
+    const quantity = transferAmount;
     const give = new Map(d.transfer.give);
     const total = Number(give.get(id)?.quantity || 0) + quantity;
     const owned = transferOwned(d, id);
-    if (total === owned && storageGet(skipLastKey) !== '1' && !await confirmDialog('最後の1枚まで譲渡リストに追加しますか？', {
+    if (total === owned && storageGet(skipLastKey) !== '1' && !await confirmDialog('最後の1枚まで譲るリストに追加しますか？', {
       okLabel: '追加する', danger: false, rememberLabel: '今後は表示しない', onRemember: () => storageSet(skipLastKey, '1'),
     })) return;
-    if (!active() || collection.detail !== d || !transferQty.reportValidity()) return;
+    if (!active() || collection.detail !== d || !validTransfer()) return;
     if (JSON.stringify(transferDraft(d.own)) !== JSON.stringify(d.transfer)) {
       await loadTransfer(d);
       toast('下書きが変更されました。枚数を確認してください。');
       return;
     }
-    give.set(id, { catalog_id: id, member_name, kind_name, pose, quantity: total });
+    give.set(id, { catalog_id: id, member_name, kind_name, pose, quantity: total, fromCollection: true });
     d.transfer = { ...d.transfer, give: [...give], step: 1 };
     const saved = storageSet(transferKey, JSON.stringify(d.transfer));
     showTransferForm(false);
@@ -1077,10 +1095,14 @@ function mountHome(view) {
     const input = $('#detail-acquired');
     const dates = d.holdings.map(row => row.acquired_on).filter(Boolean).sort();
     input.value = dates[0] || '';
+    $('#detail-date-text').textContent = input.value ? input.value.replaceAll('-', '/') : '日付を選ぶ';
     input.max = localYmd();
     input.disabled = photosOffline || acquiredSaving;
   }
   let acquiredSaving = false;
+  $('#detail-acquired').addEventListener('click', event => {
+    try { event.currentTarget.showPicker?.(); } catch { /* Keep the native date control. */ }
+  });
   $('#detail-acquired').addEventListener('change', async event => {
     const input = event.currentTarget;
     const detail = collection.detail;
@@ -1464,5 +1486,6 @@ function mountHome(view) {
   window.addEventListener('pagehide', releaseImages, { signal });
   outboxEvents.addEventListener('flushed', () => { if (active() && !homeLoading && !photosOffline) loadHome(); }, { signal });
   window.addEventListener('pageshow', e => { if (e.persisted) { closeDetail(); loadHome(); } }, { signal });
+  document.addEventListener('photo-guide-saved', () => { if (active()) loadHome(); }, { signal });
   return loadHome();
 }

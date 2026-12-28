@@ -53,14 +53,14 @@
 #matrix-result .matrix-scroll[tabindex] thead th:first-child { z-index: 3; }
 
 .photos-app .bottom-tabbar .tab-btn[hidden] { display: none; }
-.layout-choice, #trade-shortcuts:not([hidden]) {
+#trade-shortcuts:not([hidden]) {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
   margin-block: 12px;
 }
-.layout-choice button, #trade-shortcuts button {
+#trade-shortcuts button {
   display: grid;
   justify-items: center;
   align-content: center;
@@ -77,22 +77,14 @@
   touch-action: manipulation;
   cursor: pointer;
 }
-.layout-choice button { border-radius: var(--radius-container); padding-block: 12px; }
-.layout-choice svg { width: 24px; height: 24px; color: var(--color-text-accent); }
-.layout-choice small { font-size: 12px; font-weight: 500; }
-.layout-choice button[aria-pressed=true], #trade-shortcuts button[aria-pressed=true] {
+#trade-shortcuts button[aria-pressed=true] {
   color: var(--color-text-accent);
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
   box-shadow: inset 0 0 0 1px var(--color-accent);
 }
-.layout-choice button[aria-pressed=true] small::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: .25em; vertical-align: middle; background: currentColor; mask: var(--check-icon) center / contain no-repeat; }
-:is(.layout-choice, #trade-shortcuts) button:active { opacity: .7; }
+#trade-shortcuts button:active { opacity: .7; }
 #trade-filter-panel .btn { min-height: 44px; }
-#photo-guide .layout-choice { margin: 0; }
-#photo-guide .layout-choice button { background: var(--paper); color: var(--ink); border-color: var(--photo-line); }
-#photo-guide .layout-choice svg { color: var(--berry); }
-#photo-guide .layout-choice button[aria-pressed=true] { color: var(--berry); background: var(--tint); border-color: var(--berry); box-shadow: inset 0 0 0 1px var(--berry); }
 #trade-filter-panel #trade-filter-close { min-width: 44px; min-height: 44px; }
 #trade-shortcuts { margin-block: 0; }
 #trade-panel-tiles:not(.has-listing) #trade-compose svg { stroke: var(--color-on-accent); }
@@ -119,4 +111,16 @@
 .trade-board-heading:has(#trade-match-toggle:not([hidden])) { flex-wrap: wrap; gap: 6px; align-items: center; }
 @media (max-width: 375px) {
   #home-stats .collection-stat { padding-inline: 3px; }
+}
+
+.collection-heading { gap: 6px; }
+.collection-heading .home-wishes {
+  width: 40px; height: 40px; flex: none; display: grid; place-items: center;
+  border-radius: 50%; background: var(--color-background-card); box-shadow: var(--photo-ring); color: var(--color-text-accent);
+}
+.collection-heading .home-wishes svg { width: 21px; height: 21px; }
+.collection-heading .home-wishes { order: 1; }
+@media (max-width: 370px) {
+  .collection-heading .collection-total small:first-child { display: none; }
+  .collection-heading .home-wishes { width: 36px; height: 36px; }
 }

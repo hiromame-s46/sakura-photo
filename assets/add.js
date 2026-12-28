@@ -462,20 +462,7 @@ function mountAdd(view) {
     item.faceMember = null;
     if (photosOffline || signal.aborted) return;
     try {
-      const c = downscaleCanvas(master, 1200);
-      const blob = await canvasToBlob(c, 0.85);
-      if (!blob) throw new Error('画像の変換に失敗しました。');
-      const image = b64e(new Uint8Array(await blob.arrayBuffer()));
-      const d = await api('../buddies-ai/vision/api?action=vision_judge_image', {
-        method: 'POST', body: JSON.stringify({ image }), signal: AbortSignal.timeout(25000),
-      });
-      if (!d.ok) throw new Error(d.error || 'Hue Visionから判定結果を受け取れませんでした。');
-      const faces = Array.isArray(d.faces) ? d.faces : [];
-      if (faces.length !== 1) return;
-      const top = (faces[0].top || [])[0];
-      const name = String(faces[0].match || '').trim();
-      if (!name) return;
-      item.faceMember = { name, score: top?.cos ?? top?.score ?? null };
+      item.faceMember = await detectPhotoMember(master, signal) || null;
     } catch { /* OCR and manual correction remain available. */ }
   }
   async function readPhotoLabel(item, master) {

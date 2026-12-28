@@ -1711,9 +1711,9 @@ function assignPhotoPositions(entries) {
 }
 
 /* 生写真の印字を既存の暗号化 OCR に送る。 */
-async function openPhotoOCR() {
+async function openPhotoOCR(signal) {
   const endpoint = 'api/ocr.php?action=';
-  const peer = await api(endpoint + 'pubkey', { signal: AbortSignal.timeout(18000) });
+  const peer = await api(endpoint + 'pubkey', { signal, timeout: 18000 });
   const curve = { name: 'ECDH', namedCurve: 'P-256' };
   const local = await crypto.subtle.generateKey(curve, false, ['deriveKey']);
   const serverKey = await crypto.subtle.importKey('jwk', peer, curve, false, []);
@@ -1726,7 +1726,7 @@ async function openPhotoOCR() {
     const iv = rand(12);
     const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await image.arrayBuffer());
     const result = await api(endpoint + 'e2e', {
-      method: 'POST', signal: AbortSignal.timeout(35000),
+      method: 'POST', signal, timeout: 35000,
       body: JSON.stringify({ epk, iv: b64e(iv), ct: b64e(new Uint8Array(ct)), layout }),
     });
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(result.iv) }, key, b64d(result.ct));
@@ -1741,4 +1741,23 @@ function photoFooter(canvas, cropped) {
   strip.height = height;
   strip.getContext('2d').drawImage(canvas, 0, canvas.height - height, canvas.width, height, 0, 0, strip.width, height);
   return strip;
+}
+
+/** 通常の追加画面とガイドで共通のメンバー判定。候補は一人だけ写っている場合に限る。 */
+async function detectPhotoMember(master, signal) {
+  const c = downscaleCanvas(master, 1200);
+  const blob = await canvasToBlob(c, 0.85);
+  if (!blob) throw new Error('画像の変換に失敗しました。');
+  const image = b64e(new Uint8Array(await blob.arrayBuffer()));
+  if (signal?.aborted) return;
+  const d = await api('../buddies-ai/vision/api?action=vision_judge_image', {
+    method: 'POST', body: JSON.stringify({ image }), signal, timeout: 25000,
+  });
+  if (!d.ok) throw new Error(d.error || 'Hue Visionから判定結果を受け取れませんでした。');
+  const faces = Array.isArray(d.faces) ? d.faces : [];
+  if (faces.length !== 1) return;
+  const top = (faces[0].top || [])[0];
+  const name = String(faces[0].match || '').trim();
+  if (!name) return;
+  return { name, score: top?.cos ?? top?.score ?? null };
 }
