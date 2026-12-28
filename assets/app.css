@@ -389,7 +389,7 @@ button.dash-panel, a.dash-panel { cursor: pointer; }
   margin: var(--spacing-3) 0 var(--spacing-1);
   color: var(--color-text-accent); font-size: var(--fs-footnote); font-weight: 700;
 }
-.hand-note svg { width: 26px; height: 22px; flex: none; }
+.hand-note svg { width: 26px; height: 22px; flex: none; position: relative; top: 5px; }
 .card { margin-bottom: var(--spacing-4); }
 .surface-panel { padding: clamp(14px, 2.5vw, 24px); }
 /* 空状態: 枠を持たず、地の上に中央寄せで置く */
@@ -1898,9 +1898,8 @@ button.collection-stat[aria-pressed="true"] strong { color: inherit; }
   width: 56px; height: 56px; border-radius: 17px; margin-bottom: var(--spacing-2);
 }
 .add-hero h1 { margin: 0; font-size: var(--fs-title1); }
-.add-hero p { margin: 0; color: var(--color-text-secondary); font-size: var(--fs-sub); font-weight: 600; }
-.add-hand-note { margin-bottom: calc(-1 * var(--spacing-2)); padding-right: 64px; justify-content: flex-end; }
-.add-hand-note svg { margin-bottom: -10px; }
+.add-hero p { margin: 0; color: var(--color-text-secondary); font-size: var(--fs-sub); font-weight: 600; text-wrap: balance; }
+.add-hand-note { margin-bottom: 0; padding-right: clamp(16px, 10vw, 64px); justify-content: flex-end; }
 .add-frame .frame-head { justify-content: flex-start; }
 .add-frame-auto { display: inline-flex; align-items: center; gap: 6px; }
 .add-frame-auto::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
@@ -2881,9 +2880,10 @@ dialog.confirm-dialog-native .check-round { justify-content: center; }
   width: 72px; height: 72px; border-radius: 22px; margin-bottom: var(--spacing-5);
 }
 .intro-hero h1 { margin: 0; font-size: clamp(1.8rem, 7.6vw, 2.75rem); font-weight: 800; line-height: 1.3; letter-spacing: .01em; text-wrap: balance; }
-.intro-hero > p:not(.hand-note) { margin: 12px 0 0; color: var(--color-text-secondary); font-size: var(--fs-callout); font-weight: 600; line-height: 1.7; }
-.intro-hand-note { justify-self: end; margin: 28px 40px -6px 0; }
-.intro-hand-note svg { margin-bottom: -12px; }
+.intro-hero > p:not(.hand-note) { margin: 12px 0 0; color: var(--color-text-secondary); font-size: var(--fs-callout); font-weight: 600; line-height: 1.7; text-wrap: balance; }
+.intro-hand-note { justify-self: end; margin: 22px clamp(14px, 6vw, 36px) 10px 0; text-wrap: balance; }
+.intro-hero:has(#lp-register.hidden) :is(.intro-hand-note, .frame-head) { display: none; }
+.intro-hero:has(#lp-register.hidden) .intro-frame { margin-top: 24px; }
 .intro-frame { width: 100%; text-align: left; }
 .intro-actions { display: grid; gap: 10px; }
 .intro-actions .btn { width: 100%; min-height: 52px; justify-content: center; }
@@ -2936,8 +2936,8 @@ dialog.confirm-dialog-native .check-round { justify-content: center; }
   border-radius: 13px; background: var(--color-accent-soft); color: var(--color-text-accent);
 }
 .intro-icon .photo-icon, .intro-icon svg { width: 20px; height: 20px; }
-.intro-features h2 { margin: 0; font-size: var(--fs-body); font-weight: 800; line-height: 1.4; }
-.intro-features p { margin: 2px 0 0; color: var(--color-text-secondary); font-size: var(--fs-sub); line-height: 1.5; }
+.intro-features h2 { margin: 0; font-size: var(--fs-body); font-weight: 800; line-height: 1.4; text-wrap: balance; }
+.intro-features p { margin: 2px 0 0; color: var(--color-text-secondary); font-size: var(--fs-sub); line-height: 1.5; text-wrap: balance; }
 
 /* ============ 24. 応答規則（広い画面／ホバー／モーション） ============ */
 @media (min-width: 900px) {

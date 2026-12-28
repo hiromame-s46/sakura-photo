@@ -1,6 +1,6 @@
 'use strict';
 
-const shellCache = 'sakura-photos-shell-v223';
+const shellCache = 'sakura-photos-shell-v224';
 const root = new URL(self.registration.scope);
 const shellUrl = root.href;
 const pageNames = ['home', 'wishlist', 'add', 'trade', 'messages', 'settings'];
