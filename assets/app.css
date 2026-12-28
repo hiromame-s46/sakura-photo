@@ -2200,7 +2200,8 @@ button.collection-stat[aria-pressed="true"] strong { color: inherit; }
   font-size: var(--fs-sub); line-height: 1.6;
 }
 .trade-feedback.has-retry .btn { min-height: 44px; padding-inline: var(--spacing-4); font-size: var(--fs-sub); }
-#trade-board { display: grid; gap: 12px; }
+/* 募集表の最小幅が WebKit で一覧全体を押し広げないようにする。 */
+#trade-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 #trade-board.hidden { display: none; }
 .trade-detail-back { flex: none; min-height: 44px; padding-inline: 12px; font-size: var(--fs-sub); }
 .trade-detail-page { display: grid; gap: 14px; }
@@ -2432,7 +2433,10 @@ dialog.confirm-dialog-native .check-round { justify-content: center; }
 .trade-cell small { font-size: var(--fs-caption); color: var(--color-text-secondary); }
 .trade-cell.is-match { background: var(--color-accent-soft); color: var(--color-text-accent); font-weight: 700; }
 .trade-cell.is-match small { color: inherit; }
-.trade-cell .trade-priority { color: var(--color-text-accent); font-weight: 700; }
+.trade-cell .trade-priority {
+  color: var(--apricot-ink); background: transparent; font-size: 11px; font-weight: 750;
+  padding: 0; white-space: nowrap;
+}
 .trade-cell.trade-exhausted { color: var(--color-text-secondary); text-decoration: line-through; }
 .trade-cell .trade-matrix-photo-btn { min-width: 40px; min-height: 44px; margin: 0; display: grid; place-items: center; }
 .trade-note { white-space: pre-wrap; font-size: var(--fs-sub); line-height: 1.6; background: transparent; padding: 0; }
