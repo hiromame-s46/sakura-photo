@@ -6,14 +6,15 @@ header('Cache-Control: private, no-store');
 header('X-Robots-Tag: noindex, nofollow, noarchive');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
 date_default_timezone_set('Asia/Tokyo');
 
 // Same administrator as /satellite/admin.php. Never grant access to a default local demo.
 $actor = photo_identity();
 if (!photo_is_admin($actor)) {
     http_response_code($actor === null ? 401 : 403);
-    exit('<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width,initial-scale=1"><title>櫻フォト管理</title><link rel="stylesheet" href="assets/admin.css"><main><h1>櫻フォト管理</h1><p>管理者のBuddies Accountでログインしてください。</p><a href="../account/?return=%2Fsatellite%2Fphotos%2Fadmin.php">Buddies Accountでログイン</a></main></html>');
+    exit('<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width,initial-scale=1"><title>櫻フォト管理</title><link rel="icon" href="assets/icons/sakura-photo.svg?v=1"><link rel="stylesheet" href="assets/astryx-tokens.css?v=20261228-1">
+<link rel="stylesheet" href="assets/admin.css?v=20261228-1"><main><h1>櫻フォト管理</h1><p>管理者のBuddies Accountでログインしてください。</p><a href="../account/?return=%2Fsatellite%2Fphotos%2Fadmin.php">Buddies Accountでログイン</a></main></html>');
 }
 require_once __DIR__ . '/api/admin-lib.php';
 if (account_mode()) {
@@ -57,9 +58,9 @@ function pager(bool $more): void {
     global $page;
     if (!$more && $page === 1) return;
     echo '<div class="bar">';
-    if ($page > 1) echo '<a href="'.h(url_for(['page'=>$page-1])).'">← 前へ</a>';
+    if ($page > 1) echo '<a href="'.h(url_for(['page'=>$page-1])).'"><svg class="photo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12Q12 11.5 4 12M10 6Q4 11 4 12T10 18"/></svg> 前へ</a>';
     echo '<span>'.$page.' ページ</span>';
-    if ($more) echo '<a href="'.h(url_for(['page'=>$page+1])).'">次へ →</a>';
+    if ($more) echo '<a href="'.h(url_for(['page'=>$page+1])).'">次へ <svg class="photo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12Q12 11.5 20 12M14 6Q20 11 20 12T14 18"/></svg></a>';
     echo '</div>';
 }
 function action_fields(string $op): void {
@@ -101,9 +102,11 @@ $offset = ($page - 1) * 20;
 <html lang="ja"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?=h($tabs[$tab])?> | 櫻フォト管理</title>
-<link rel="stylesheet" href="assets/admin.css?v=20261218-1">
+<link rel="icon" type="image/svg+xml" href="assets/icons/sakura-photo.svg?v=1">
+<link rel="stylesheet" href="assets/astryx-tokens.css?v=20261228-1">
+<link rel="stylesheet" href="assets/admin.css?v=20261228-1">
 </head><body>
-<header><div class="bar"><strong>櫻フォト　管理</strong><a href="./">アプリに戻る ↗</a></div>
+<header><div class="bar"><strong>櫻フォト　管理</strong><a href="./">アプリに戻る <svg class="photo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19Q12 11 18.4 5.5M8 5.3C11 5 16 4.7 18 5Q19 5.2 19 7.3L18.8 16"/></svg></a></div>
 <nav><?php foreach ($tabs as $key=>$title): ?>
 <a href="?tab=<?=$key?>" <?=$key === $tab ? 'aria-current="page"' : ''?>><?=$title?><?php if ($key === 'reports' && $open): ?> <b><?=$open?></b><?php elseif ($key==='appeals' && $pending): ?> <b><?=$pending?></b><?php endif ?></a>
 <?php endforeach ?></nav></header>
@@ -150,7 +153,7 @@ foreach ($offers as $listing):
         if (!$quantity) continue;
 ?>
 <article class="bar"><strong><?=$label?>　<?=(int)$quantity?>枚　<?=h($data['alias']??'')?></strong>
-<a href="trade?listing=<?=rawurlencode($listing['token'])?>" target="_blank" rel="noopener">募集を確認 ↗</a>
+<a href="trade?listing=<?=rawurlencode($listing['token'])?>" target="_blank" rel="noopener">募集を確認 <svg class="photo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19Q12 11 18.4 5.5M8 5.3C11 5 16 4.7 18 5Q19 5.2 19 7.3L18.8 16"/></svg></a>
 <?=who($listing['user_id'])?></article>
 <?php endforeach; endforeach; endif ?>
 <?php elseif ($tab === 'reports'):
@@ -161,17 +164,23 @@ $people = admin_accounts([...array_column($rows,'reporter_id'), ...array_column(
 <div class="bar"><a href="?tab=reports" <?=$done?'':'aria-current="page"'?>>未対応（<?=$open?>）</a><a href="?tab=reports&amp;done=1" <?=$done?'aria-current="page"':''?>>対応済み</a></div>
 <?php if (!$rows): ?><p>通報はありません。</p><?php endif ?>
 <?php foreach (array_slice($rows,0,20) as $r): ?>
-<article><div class="bar"><strong><?=h(['thread'=>'チャット','exchange'=>'QR交換','listing'=>'募集'][$r['kind']]??'通報')?></strong><time><?=stamp($r['created_at'])?></time></div>
-<p class="people">通報者 <?=who($r['reporter_id'])?> → 対象 <?=who($r['reported_id'])?></p>
+<article><div class="bar"><strong><?=h(['comment'=>'公開コメント','thread'=>'旧チャット','exchange'=>'QR交換','listing'=>'募集'][$r['kind']]??'通報')?></strong><time><?=stamp($r['created_at'])?></time></div>
+<p class="people">通報者 <?=who($r['reporter_id'])?> <svg class="photo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12Q12 11.5 20 12M14 6Q20 11 20 12T14 18"/></svg> 対象 <?=who($r['reported_id'])?></p>
 <p>通知メール<?= $r['mail_sent']?'送信済み':'未送信'?></p>
 <blockquote><?=h($r['reason'])?></blockquote>
 <small>対象ID　<?=h($r['target'])?></small>
-<?php if ($r['kind']==='listing'): ?><a href="trade?listing=<?=rawurlencode($r['target'])?>" target="_blank" rel="noopener">募集を確認 ↗</a><?php endif ?>
+<?php if ($r['kind']==='listing'): ?><a href="trade?listing=<?=rawurlencode($r['target'])?>" target="_blank" rel="noopener">募集を確認 <svg class="photo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19Q12 11 18.4 5.5M8 5.3C11 5 16 4.7 18 5Q19 5.2 19 7.3L18.8 16"/></svg></a><?php endif ?>
 <?php if ($excerpt=json_decode((string)$r['excerpt'],true)): ?>
-<details><summary>通報者が添付した会話（内容は未検証）</summary>
+<details><summary><?= $r['kind']==='comment'?'通報時の公開コメント':'通報者が添付した会話（内容は未検証）' ?></summary>
 <?php foreach ($excerpt as $line): ?><p><?=$line['mine']?'通報者':'相手'?>　<?=h($line['text'])?></p><?php endforeach ?></details><?php endif ?>
 <?php if ($r['memo']): ?><p>対応メモ　<?=h($r['memo'])?></p><?php endif ?>
-<form method="post" class="filters"><input type="hidden" name="report" value="<?=h($r['report_key'])?>"><?php action_fields($done?'reopen':'resolve'); ?></form>
+<form method="post" class="filters">
+<input type="hidden" name="report" value="<?=h($r['report_key'])?>">
+<?php if (!$done && $r['kind']==='comment'): ?>
+<label><input type="checkbox" name="remove_comment" value="yes"> 対応済みにするとき、この公開コメントを削除する（元に戻せません）</label>
+<?php endif ?>
+<?php action_fields($done?'reopen':'resolve'); ?>
+</form>
 </article>
 <?php endforeach; pager(count($rows)>20); ?>
 <?php elseif ($tab === 'access'):
@@ -248,7 +257,7 @@ $version=(int)admin_query('SELECT MAX(id) FROM photo_admin_log WHERE user_id=? A
 <p><?=$ban?'停止中　'.($ban['expires_at']?stamp($ban['expires_at']).' まで':'永久停止'):'利用制限なし'?></p>
 <?php if ($ban): ?><p>本人への理由　<?=h($ban['notice']??'未登録')?></p><p>非公開メモ　<?=h($ban['reason'])?></p><?php endif ?>
 <p><?=photo_needs_code($uid)?'招待コード未入力':''?></p>
-<?php if ($listing): ?><p>募集名　<?=h($payload['alias']??'')?>　<?=!empty($payload['paused'])?'一時停止中':''?>　<a href="trade?listing=<?=rawurlencode($listing['token'])?>" target="_blank" rel="noopener">募集を確認 ↗</a></p><?php endif ?>
+<?php if ($listing): ?><p>募集名　<?=h($payload['alias']??'')?>　<?=!empty($payload['paused'])?'一時停止中':''?>　<a href="trade?listing=<?=rawurlencode($listing['token'])?>" target="_blank" rel="noopener">募集を確認 <svg class="photo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19Q12 11 18.4 5.5M8 5.3C11 5 16 4.7 18 5Q19 5.2 19 7.3L18.8 16"/></svg></a></p><?php endif ?>
 <?php if ($uid!==1):
 $actions=$ban?['restore']:['suspend'];
 if ($ban && $ban['notice']===null) $actions[]='notice';

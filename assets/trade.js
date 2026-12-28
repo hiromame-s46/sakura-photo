@@ -9,8 +9,6 @@ function mountTrade(view) {
   const sharedView = sharedToken !== null;
   const detailView = sharedView && tradeParams.get('detail') === '1';
   const detailFromBoard = detailView && tradeParams.get('from') === 'board';
-  // 「メッセージ」タブもこの画面の仕組み（暗号化・交換予定）を使う。一覧の部分は隠す
-  const messagesMode = view.name === 'messages';
   let board = { own: null, listings: [], today: '' };
   let boardLoaded = false;
   // 募集の並び（member: メンバーごと / kind: 衣装ごと）。画面と画像書き出しで共有する
@@ -102,21 +100,10 @@ function mountTrade(view) {
     if (className) node.className = className;
     return node;
   }
-  function lucideGlyph(name) {
-    const glyph = tradeElement('i');
-    glyph.dataset.lucide = name;
-    glyph.setAttribute('aria-hidden', 'true');
-    return glyph;
-  }
   function tradeButton(label, onClick, className = 'btn', icon) {
     const button = tradeElement('button', '', className);
-    if (icon) {
-      const glyph = tradeElement('i');
-      glyph.dataset.lucide = icon;
-      glyph.setAttribute('aria-hidden', 'true');
-      button.append(glyph);
-    }
-    button.append(document.createTextNode(label));
+    if (icon) button.append(photoIcons.create(icon));
+    if (label) button.append(document.createTextNode(label));
     button.type = 'button';
     button.addEventListener('click', onClick);
     return button;
@@ -126,7 +113,7 @@ function mountTrade(view) {
     const button = tradeElement('button', '', 'dialog-close-x');
     button.type = 'button';
     button.setAttribute('aria-label', '閉じる');
-    button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+    button.append(photoIcons.create('x'));
     dialog.setAttribute('tabindex', '-1');
     button.addEventListener('click', () => dialog.close());
     return button;
@@ -228,7 +215,7 @@ function mountTrade(view) {
       trade_plan_conflict: '交換予定で確定している写真が含まれています。交換予定を見直してください。',
       plan_unavailable: 'この交換予定は使えません。一覧を更新してください。',
       plan_changed: '相手が先に交換予定を変えました。開き直して内容を確かめてください。',
-      plan_shared_confirm: '共有の交換予定は、会話の提案を開いて合意し、受け渡し完了を押すか、郵送の記録で確定してください。',
+      plan_shared_confirm: '共有の交換予定は、交換予定を開いて合意し、受け渡し完了を押すか、郵送の記録で確定してください。',
       plan_already_applied: '発送・到着を記録して所持へ反映済みの予定は、編集・取り消しができません。記録を取り消してから直してください。',
       plan_not_agreed: 'まだ合意がそろっていない提案です。ふたりとも合意してから受け渡し完了を押してください。',
       plan_shared_active: '共有中の交換予定は削除できません。先に取り消してください。',
@@ -261,8 +248,7 @@ function mountTrade(view) {
     if (wishItems) wishes = new Map(wishItems.map(card => [Number(card.catalog_id), card]));
     $('#trade-compose').disabled = !state.user || !boardLoaded;
     $('#trade-compose span').textContent = board.own ? '募集を編集' : '募集を作る';
-    $('#trade-compose svg path').setAttribute('d', board.own
-      ? 'm4 16-.5 4.5L8 20l11-11-4-4L4 16m9.5-9.5 4 4' : 'M12 5v14M5 12h14');
+    $('#trade-compose svg').replaceWith(photoIcons.create(board.own ? 'pencil' : 'plus'));
     const canMatch = !sharedView && Boolean(board.own || wishes.size || [...stock.values()].some(card => card.quantity > 1));
     $('#trade-mutual').disabled = !canMatch;
     $('#trade-mutual-only').disabled = !canMatch;
@@ -305,25 +291,12 @@ function mountTrade(view) {
         state.user ? api('api/holdings.php?action=list', { signal, cache }) : { holdings: [] },
         state.user ? api('api/wishlist.php', { signal, cache }) : { items: [] },
       ];
-      const threads = loadThreads();
-      if (messagesMode) requests.push(threads);
       const [data, holdings, wishlist] = await Promise.allSettled(requests);
       if (!active() || version !== loadVersion) return false;
       if (data.status === 'rejected') throw data.reason;
       const holdingsList = holdings.status === 'fulfilled' ? holdings.value.holdings : null;
       const wishItems = wishlist.status === 'fulfilled' ? wishlist.value.items : null;
-      const previousThreads = threadCache.threads;
       applyTradeData(data.value, holdingsList, wishItems);
-      // 一覧の初回描画は会話の鍵・未読数の取得を待たない。会話画面は上で取得済み。
-      if (!messagesMode) threads.then(() => {
-        if (!active() || version !== loadVersion || previousThreads === threadCache.threads) return;
-        renderedUnread = unreadThreads();
-        setTradeUnread(renderedUnread);
-        if (previousThreads.length || threadCache.threads.length) {
-          renderOwnTrade();
-          renderTradeBoard();
-        }
-      });
       showTradeMessage(holdings.status === 'rejected' || wishlist.status === 'rejected'
         ? '所持・欲しい写真の一部を読み込めませんでした。更新で再試行できます。' : '');
       const key = tradeCacheKey();
@@ -1083,36 +1056,26 @@ function mountTrade(view) {
     if (isExpired) meta.append(tradeElement('span', '公演日終了', 'trade-tag'));
     if (own && listing.paused) meta.append(tradeElement('span', '一時停止中', 'trade-tag'));
     if (own && listing.visibility === 'link') meta.append(tradeElement('span', 'リンク限定', 'trade-tag'));
-    if (own && listing.accept_messages === false) meta.append(tradeElement('span', 'メッセージ受付なし', 'trade-tag'));
+    if (own && listing.visibility === 'public' && listing.accept_comments === false) meta.append(tradeElement('span', 'コメント受付なし', 'trade-tag'));
     const matchLabel = match?.receive.length && match?.offer.length ? '相互マッチ'
       : match?.receive.length ? '希望が一致'
       : match?.offer.length ? '所持が一致' : '';
     if (matchLabel) meta.append(tradeElement('span', matchLabel, 'trade-tag trade-match'));
     const rating = listing.rating;
     if (Number(rating?.count) > 0) {
-      const score = tradeElement('span', `★ ${Number(rating.average).toFixed(1)}・${Number(rating.count)}件`, 'trade-rating');
+      const score = tradeElement('span', `${Number(rating.average).toFixed(1)}・${Number(rating.count)}件`, 'trade-rating');
+      score.prepend(photoIcons.create('star'));
       score.setAttribute('aria-label', `完了したトレードの評価、5点満点で${Number(rating.average).toFixed(1)}点、${Number(rating.count)}件`);
       meta.append(score);
     }
     // 他の人の募集には「いつ更新されたか」を最後に添え、動いている募集かを見分けやすくする（札の区切りを崩さないよう末尾に）
     if (!own && listing.updated_at) meta.append(tradeElement('span', freshnessLabel(listing.updated_at), 'trade-fresh'));
-    if (own) {
-      // 自分の募集に届いた相談。押すとメッセージ一覧を開く（届いたときだけ出る）
-      const asked = threadCache.threads.filter(thread => thread.role === 'owner' && thread.listing === listing.token);
-      if (asked.length) {
-        const unread = asked.reduce((sum, thread) => sum + thread.unread, 0);
-        const chip = tradeButton(unread ? `相談 ${asked.length}件・未読${unread}` : `相談 ${asked.length}件`, () => view.navigate('messages'),
-          'trade-tag trade-thread-chip' + (unread ? ' has-unread' : ''), 'message-circle');
-        meta.append(chip);
-      }
-    }
     const heading = tradeElement('div', '', 'trade-card-heading');
     const nameLine = tradeElement('div', '', 'trade-post-name');
     nameLine.append(tradeElement('h3', listing.alias));
     if (listing.contact) {
       const xLink = tradeElement('a', '', 'trade-x-link');
-      // 文字の 𝕏 は端末の字形で大きさや太さが揃わないため、ロゴ形の図で出す
-      xLink.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.36 5.77L17.75 3Zm-1.08 16.17h1.7L7.4 4.74H5.57l11.1 14.43Z"/></svg>';
+      xLink.append(photoIcons.create('social-x'));
       xLink.href = 'https://x.com/' + listing.contact;
       xLink.target = '_blank';
       xLink.rel = 'noopener';
@@ -1250,7 +1213,8 @@ function mountTrade(view) {
     if (listing.note) main.append(tradeElement('p', listing.note, 'trade-note'));
     const actions = tradeElement('div', '', 'trade-actions');
     const more = tradeElement('details', '', 'trade-card-menu');
-    const moreLabel = tradeElement('summary', '⋯', 'btn');
+    const moreLabel = tradeElement('summary', '', 'btn');
+    moreLabel.append(photoIcons.create('more'));
     moreLabel.setAttribute('aria-label', '募集のその他の操作');
     const menu = tradeElement('div', '', 'trade-card-menu-items');
     more.append(moreLabel, menu);
@@ -1276,29 +1240,17 @@ function mountTrade(view) {
       menu.append(tradeButton('共有リンクをコピー', () => copyTradeText(listingUrl(listing)), 'btn', 'link'));
       menu.append(tradeButton('募集を画像で保存', () => chooseListingImageMode(listing), 'btn', 'download'));
       if (state.user) menu.append(tradeButton('通報する', () => openTradeReport(listing), 'btn', 'flag'));
-      // 声かけ文は、一致した写真から自動で作る（アプリ内メッセージの下書き／Xに貼る文の両方に使う）
       const message = ['櫻フォトの募集を見てご連絡しました。'];
       if (match?.offer.length) message.push('【お譲りできます】', ...match.offer.map(card => photoLabel(card) + ' ×' + card.quantity));
       if (match?.receive.length) message.push('【希望】', ...match.receive.map(card => photoLabel(card) + ' ×' + card.quantity));
       message.push(hasLive(listing) ? '受け渡し方法や日時をご相談できますか？' : '郵送での受け渡しをご相談できますか？');
       const hasMatch = Boolean(match?.receive.length || match?.offer.length);
-      const thread = state.user && canChat ? threadFor(listing.token) : null;
-      // 募集主がメッセージを受け付けない設定なら、新しい相談は始められない（既にある会話は開ける）
-      const chatOpen = listing.accept_messages !== false || Boolean(thread);
-      if (state.user && canChat && chatOpen) {
-        // ログイン中はアプリ内メッセージを主な連絡手段にする。X はメニューへ（ボタンの数は増やさない）
-        const label = thread?.unread ? `メッセージ（未読${thread.unread}）` : thread ? 'メッセージを開く' : 'メッセージで相談';
-        const chat = tradeButton(label, () => thread ? openThread(thread, { listing, draft: hasMatch ? message.join('\n') : '' }) : startListingChat(listing, hasMatch ? message.join('\n') : ''), 'btn primary', 'message-circle');
-        actions.append(chat);
-        if (listing.contact) menu.append(externalTradeLink('Xで @' + listing.contact + ' に連絡', 'https://x.com/' + listing.contact, 'btn'));
-        if (hasMatch) menu.append(tradeButton('声かけ文をコピー（X用）', () => copyTradeText(message.join('\n')), 'btn', 'link'));
-      } else {
-        if (listing.contact) actions.append(externalTradeLink('Xで @' + listing.contact + ' に連絡', 'https://x.com/' + listing.contact, 'btn primary'));
-        if (hasMatch) actions.append(tradeButton('声かけ文をコピー', () => copyTradeText(message.join('\n')), 'btn', 'link'));
-        if (listing.accept_messages === false) actions.append(tradeElement('p', listing.contact
-          ? 'この募集は櫻フォトのメッセージを受け付けていません。Xで連絡してください。'
-          : 'この募集は櫻フォトのメッセージを受け付けていません。', 'muted trade-hint'));
-      }
+      if (listing.contact) menu.append(externalTradeLink('Xで @' + listing.contact + ' に連絡', 'https://x.com/' + listing.contact, 'btn'));
+      if (hasMatch) menu.append(tradeButton('声かけ文をコピー（X用）', () => copyTradeText(message.join('\n')), 'btn', 'link'));
+    }
+    if (!board.preview && canShare && listing.visibility === 'public') {
+      actions.append(tradeButton(commentButtonLabel(listing.comment_count),
+        event => openComments(listing, event.currentTarget), 'btn primary', 'message-circle'));
     }
     if (!detailView && !board.preview) {
       actions.append(tradeButton('詳細を見る', () => view.navigate(listingDetailUrl(listing)), 'btn', 'arrow-up-right'));
@@ -1323,7 +1275,7 @@ function mountTrade(view) {
       summary.append(tradeElement('p', mutual
         ? 'お互いの希望が合っています。枚数や受け渡し条件は、相談して確かめてください。'
         : match.receive.length || match.offer.length
-          ? '一致した写真があります。もう一方の希望はメッセージで相談できます。'
+          ? '一致した写真があります。相手の募集条件も確認しましょう。'
           : '一致する写真はまだありません。希望リストや譲れる写真を更新すると候補が見つかりやすくなります。', 'muted trade-hint'));
       const groups = [
         ['相手の「譲」× あなたの希望', match.receive],
@@ -1356,7 +1308,7 @@ function mountTrade(view) {
       hasLive(listing) ? '公演日・待ち合わせ場所と時間' : '発送日・梱包方法・追跡の有無',
     ]) checks.append(tradeElement('li', item));
     checklist.append(checks);
-    checklist.append(tradeElement('p', '条件が変わったときは、交換を確定する前にメッセージで内容をそろえてください。', 'muted trade-hint'));
+    checklist.append(tradeElement('p', '条件が変わったときは、交換を確定する前に内容を確かめましょう。', 'muted trade-hint'));
     page.append(checklist);
     return page;
   }
@@ -1455,7 +1407,6 @@ function mountTrade(view) {
         }
         more.before(fragment);
         if (cursor === matches.length) { boardObserver?.disconnect(); more.remove(); }
-        if (cursor > Math.max(8, visibleCount) && window.lucide) lucide.createIcons();
       }
       results.append(more);
       appendBatch();
@@ -1472,7 +1423,6 @@ function mountTrade(view) {
         empty.append(tradeElement('p', 'この募集は終了したか、リンクが無効です。'));
         empty.append(tradeLink('募集一覧へ戻る', back.href, 'btn primary'));
         results.append(empty);
-        if (window.lucide) lucide.createIcons();
         return;
       }
       const empty = tradeElement('div', '', 'empty-panel');
@@ -1489,7 +1439,6 @@ function mountTrade(view) {
       if (actions.childElementCount) empty.append(actions);
       results.append(empty);
     }
-    if (window.lucide) lucide.createIcons();
   }
 
   function tradePhotoGroups(entries) {
@@ -1626,8 +1575,8 @@ function mountTrade(view) {
       input.value = Math.max(1, Math.min(max, value));
       refresh();
     }
-    const minus = tradeButton('−', () => setQuantity(input.valueAsNumber - 1), 'btn');
-    const plus = tradeButton('＋', () => setQuantity(input.valueAsNumber + 1), 'btn');
+    const minus = tradeButton('', () => setQuantity(input.valueAsNumber - 1), 'btn', 'minus');
+    const plus = tradeButton('', () => setQuantity(input.valueAsNumber + 1), 'btn', 'plus');
     minus.setAttribute('aria-label', '1枚減らす');
     plus.setAttribute('aria-label', '1枚増やす');
     const apply = tradeButton(current ? '枚数を変更' : '譲リストに追加', async () => {
@@ -1687,7 +1636,7 @@ function mountTrade(view) {
       } finally { button.disabled = false; }
     }, 'trade-matrix-choice');
     button.dataset.tradeChoice = card.catalog_id;
-    button.dataset.caption = side === 'give' ? card.quantity + '枚' : '＋';
+    button.dataset.caption = side === 'give' ? card.quantity + '枚' : '';
     button.dataset.label = photoLabel(card);
     markTradeChoice(button, side);
     cell.replaceChildren(button);
@@ -1702,7 +1651,7 @@ function mountTrade(view) {
       button.setAttribute('aria-label', button.getAttribute('aria-label') + ' 譲' + quantity + '枚');
       button.append(tradeElement('small', '譲 ' + quantity + '枚', 'give-selected-count'));
     }
-    if (side === 'want' && selected) button.textContent = '✓';
+    if (side === 'want') button.append(photoIcons.create(selected ? 'check' : 'plus'));
   }
   function visibleGiveCards() {
     const duplicates = $('#give-duplicates').checked;
@@ -1862,19 +1811,19 @@ function mountTrade(view) {
         renderTradeReviewSummary();
         saveTradeDraft();
       });
-      const remove = tradeButton('×', () => {
+      const remove = tradeButton('', () => {
         draft[side].delete(card.catalog_id);
         renderPicked(side);
         $('#' + side + '-query').focus();
-      }, 'trade-picked-remove');
+      }, 'trade-picked-remove', 'x');
       remove.setAttribute('aria-label', photoLabel(card) + 'を外す');
       if (side === 'want') {
         // 「優先」はX の募集文でいう（優先）。相手の画面と投稿文で先頭に出る
-        const star = tradeButton('★', () => {
+        const star = tradeButton('', () => {
           card.priority = !card.priority;
           star.setAttribute('aria-pressed', String(Boolean(card.priority)));
           saveTradeDraft();
-        }, 'trade-priority-toggle');
+        }, 'trade-priority-toggle', 'star');
         star.setAttribute('aria-pressed', String(Boolean(card.priority)));
         star.setAttribute('aria-label', photoLabel(card) + 'を優先にする');
         controls.append(amount, star, remove);
@@ -1964,7 +1913,7 @@ function mountTrade(view) {
     const fields = Object.fromEntries(editorFields.map(key => [key, $('#edit-' + key).value]));
     return { step: tradeWizardStep, fields, give: [...draft.give], want: [...draft.want], token: draft.token, revision: draft.revision,
       modes: selectedModes(), dates: selectedDates(), terms: selectedTerms(),
-      shareImages: $('#edit-share-images').checked, acceptMessages: $('#edit-accept-messages').checked, listingImages: $('#edit-listing-images').checked };
+      shareImages: $('#edit-share-images').checked, acceptComments: $('#edit-accept-comments').checked, listingImages: $('#edit-listing-images').checked };
   }
   function tradeDraftSignature(data) {
     const { step, ...content } = data;
@@ -2001,7 +1950,8 @@ function mountTrade(view) {
     if (saved.dates) { $('#edit-date').value = saved.dates[0] || ''; $('#edit-extra-dates').replaceChildren(); saved.dates.slice(1).forEach(addTradeDate); }
     if (Array.isArray(saved.terms)) setTerms(saved.terms);
     if (typeof saved.shareImages === 'boolean') $('#edit-share-images').checked = saved.shareImages;
-    if (typeof saved.acceptMessages === 'boolean') $('#edit-accept-messages').checked = saved.acceptMessages;
+    updateCommentSetting();
+    if (typeof saved.acceptComments === 'boolean') $('#edit-accept-comments').checked = saved.acceptComments;
     if (typeof saved.listingImages === 'boolean') $('#edit-listing-images').checked = saved.listingImages;
     draft.give = new Map(saved.give);
     draft.want = new Map(saved.want);
@@ -2123,7 +2073,7 @@ function mountTrade(view) {
     for (const key of ['contact', 'note', 'date', 'event']) $('#edit-' + key).value = own?.[key] || '';
     $('#edit-contact').value = own?.contact || board.saved_contact || '';
     $('#edit-share-images').checked = own?.share_images !== false;
-    $('#edit-accept-messages').checked = own?.accept_messages !== false;
+    $('#edit-accept-comments').checked = own?.accept_comments !== false;
     $('#trade-contact-status').textContent = '';
     const modes = own ? listingModes(own) : [$('#trade-mode').value === 'live' ? 'live' : 'mail'];
     $('#edit-mail').checked = modes.includes('mail');
@@ -2132,6 +2082,7 @@ function mountTrade(view) {
     $('#edit-date').value = dates[0] || '';
     dates.slice(1).forEach(addTradeDate);
     $('#edit-visibility').value = own?.visibility || 'public';
+    updateCommentSetting();
     $('#edit-listing-images').checked = Boolean(own?.image_ids?.length);
     setTerms(own ? listingTerms(own) : []);
     if (!own && $('#trade-mode').value === 'live') $('#edit-date').value = $('#trade-date').value;
@@ -2204,16 +2155,6 @@ function mountTrade(view) {
     if (choice === 'stay' || !active()) return;
     if (choice === 'discard') storageRemove(draftKey);
     hideTradeEditor();
-  }
-  // 画面やダイアログに足されたボタンのアイコン（data-lucide）を、まとめて描く（描いた分は描き直さない）
-  {
-    let iconFrame = 0;
-    const iconObserver = new MutationObserver(() => {
-      if (iconFrame || !window.lucide) return;
-      iconFrame = requestAnimationFrame(() => { iconFrame = 0; if (active()) lucide.createIcons(); });
-    });
-    iconObserver.observe(root, { childList: true, subtree: true });
-    signal.addEventListener('abort', () => { iconObserver.disconnect(); cancelAnimationFrame(iconFrame); }, { once: true });
   }
   function exchangeDialog(title) {
     const dialog = tradeElement('dialog', '', 'surface-panel trade-copy-dialog trade-exchange-dialog');
@@ -2563,96 +2504,132 @@ function mountTrade(view) {
     };
   }
 
-  /* ============ 交換相手とのメッセージ ============
-     交換画面の中では話さず、その相手との会話（下のタブ「メッセージ」）にまとめる。
-     同じ相手と募集の相談をしていればその会話に続け、無ければ交換から始まった会話を作る（api の thread_exchange）。 */
-  const canChat = Boolean(window.crypto?.subtle);
-  function mountExchangeChat(container, token, dialog, { owner = false, peerKnown = true } = {}) {
-    if (!canChat || !state.user) return;
-    if (owner && !peerKnown) return; // QR を出して待つ間は、まだ話す相手が決まっていない
-    const link = tradeButton('メッセージで話す', async () => {
-      link.disabled = true;
+  function commentButtonLabel(total) {
+    return total ? '公開コメント（' + total + '）' : '公開コメント';
+  }
+
+  function openComments(listing, trigger) {
+    const { dialog, content, status } = exchangeDialog('公開コメント');
+    dialog.classList.add('comment-dialog');
+    const heading = dialog.querySelector('h2');
+    const count = tradeElement('span', '', 'trade-tag');
+    const order = tradeElement('small', '新しい順', 'comment-order hidden');
+    heading.append(count, order);
+    const toolbar = tradeElement('div', '', 'comment-toolbar');
+    const refresh = tradeButton('更新', () => update(), 'btn ghost', 'refresh-cw');
+    toolbar.append(tradeElement('strong', listing.alias + 'さんの募集'), refresh);
+    const notice = tradeElement('p', '', 'comment-notice');
+    notice.id = 'comment-notice';
+    notice.append(photoIcons.create('eye'), 'この募集を見られる人全員に公開されます。住所・電話番号・追跡番号などは書かないでください。');
+    const scroll = tradeElement('div', '', 'comment-scroll');
+    const list = tradeElement('ol', '', 'public-comments');
+    const empty = tradeElement('p', 'まだコメントはありません', 'muted hidden');
+    let next = null;
+    const older = tradeButton('以前のコメントを見る', () => update(null, next), 'btn hidden', 'chevron-down');
+    scroll.append(list, older, empty);
+
+    const editor = tradeElement('div', '', 'comment-editor hidden');
+    const input = tradeElement('textarea');
+    input.rows = 2;
+    input.maxLength = 400;
+    input.placeholder = 'この募集にコメントする';
+    input.setAttribute('aria-label', '公開コメントの本文');
+    const counter = tradeElement('span', '', 'muted');
+    counter.id = 'public-comment-length';
+    const syncLength = bindCharCount(input, counter);
+    input.setAttribute('aria-describedby', notice.id + ' ' + counter.id);
+    const send = tradeButton('公開する', () => {
+      if (input.value.trim()) update({ action: 'comment_add', text: input.value.trim() });
+    }, 'btn primary', 'send');
+    const bar = tradeElement('div', '', 'comment-toolbar');
+    bar.append(counter, send);
+    const note = tradeElement('p', '', 'muted');
+    editor.append(input, bar);
+    content.append(toolbar, notice, scroll, status, note, editor);
+    let busy = false;
+    const syncSend = () => { send.disabled = busy || !input.value.trim(); };
+    input.addEventListener('input', syncSend);
+
+    function commentRow(item) {
+      const row = tradeElement('li');
+      const header = tradeElement('div', '', 'comment-byline');
+      const by = tradeElement('div');
+      const time = new Date(item.at * 1000);
+      const clock = time.toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
+      const stamp = tradeElement('time', listingDay(item.at) + ' ' + clock);
+      stamp.dateTime = time.toISOString();
+      by.append(tradeElement('strong', item.author, item.author === '募集主' ? 'comment-owner' : ''));
+      if (item.mine) by.append(tradeElement('span', 'あなた', 'trade-tag'));
+      by.append(stamp);
+      header.append(by);
+      function action(name, icon, run) {
+        const button = tradeButton('', run, 'btn ghost', icon);
+        button.title = name;
+        button.setAttribute('aria-label', name);
+        header.append(button);
+      }
+      if (state.user && !item.mine) action('コメントを通報', 'flag', () => openTradeReport(listing, item));
+      if (item.removable) action('コメントを削除', 'trash-2', async () => {
+        if (await confirmDialog('公開コメントを削除しますか？', { okLabel: '削除する' })) {
+          update({ action: 'comment_delete', id: item.id });
+        }
+      });
+      row.append(header, tradeElement('p', item.text));
+      return row;
+    }
+
+    async function update(change, before) {
+      if (busy) return;
+      busy = refresh.disabled = older.disabled = input.readOnly = true;
+      syncSend();
+      status.textContent = change ? '更新中…' : '読み込み中…';
       try {
-        const result = await post(tradeApi, { action: 'thread_exchange', exchange: token });
-        const known = threadCache.threads.findIndex(thread => thread.id === result.thread.id);
-        if (known >= 0) threadCache.threads[known] = result.thread; else threadCache.threads.unshift(result.thread);
-        threadCache.myKey = result.my_key || null;
-        dialog.close();
-        openThread(result.thread);
-      } catch (error) {
-        toast(error.data?.error === 'chat_no_peer' ? '相手が参加すると、メッセージで話せます。'
-          : error.data?.error === 'thread_unavailable' ? 'この交換の相手とはメッセージを送り合えません。' : tradeError(error), 'error');
-      } finally { link.disabled = false; }
-    }, 'btn trade-exchange-message', 'message-circle');
-    const unread = threadCache.threads.find(thread => thread.exchange === token)?.unread;
-    if (unread) link.append(' ', tradeElement('span', String(unread), 'trade-chat-unread'));
-    container.append(link);
+        const params = new URLSearchParams({ action: 'comments', token: listing.token });
+        if (before) params.set('before', before);
+        const data = change ? await post(tradeApi, { ...change, token: listing.token })
+          : await api(tradeApi + '?' + params, { signal, cache: 'no-store' });
+        listing.comment_count = data.total;
+        trigger.replaceChildren(photoIcons.create('message-circle'), commentButtonLabel(data.total));
+        if (!dialog.open) return;
+        if (change?.action === 'comment_add') {
+          input.value = '';
+          syncLength();
+        }
+        if (!before) {
+          list.replaceChildren();
+          scroll.scrollTop = 0;
+        }
+        next = data.next;
+        older.classList.toggle('hidden', !next);
+        empty.classList.toggle('hidden', data.total > 0);
+        count.textContent = data.total + '件';
+        order.classList.toggle('hidden', data.total < 2);
+        list.append(...data.comments.map(commentRow));
+        status.textContent = '';
+        note.textContent = !data.open ? 'この募集では新しいコメントを受け付けていません。'
+          : !state.user ? '投稿するにはログインしてください。'
+          : data.author === '参加者' ? '表示名は募集ごとに自動で付きます。' : '「' + data.author + '」として投稿します。';
+        editor.classList.toggle('hidden', !data.open || !state.user);
+      } catch (err) {
+        if (err.status === 404 && !change) {
+          list.replaceChildren();
+          count.textContent = note.textContent = '';
+          older.classList.add('hidden');
+          empty.classList.add('hidden');
+        }
+        if (err.status === 404 || err.status === 403) editor.classList.add('hidden');
+        status.textContent = err.status === 429 ? '少し待ってから投稿してください。'
+          : err.data?.error === 'closed' ? 'この募集のコメント受付は終了しました。'
+          : err.status === 404 ? '募集またはコメントが見つかりません。更新してください。' : tradeError(err);
+      } finally {
+        busy = refresh.disabled = older.disabled = input.readOnly = false;
+        syncSend();
+      }
+    }
+    update();
   }
 
-  /* ============ メッセージの暗号化（ECDH） ============
-     利用者ごとの P-256 の鍵はサーバーが作って暗号化して保管し、ログインした本人にだけ渡す（core.js の ensureChatKey）。
-     本文は端末で暗号化してから送り、データベースには暗号文だけが残る。
-     各メッセージには「どの公開鍵どうしで暗号化したか」を付ける（以前の鍵で書かれた分の見分けにも使う）。 */
-  // server は API が返す my_key（{ pub }）。undefined なら core 側で取り直す
-  const ensureMyKey = server => ensureChatKey(server);
-  const { sealThread, openThreadMessage } = createChatCipher();
-
-  let threadCache = { threads: [], deleted: [], blocked: [], myKey: null, loaded: false };
-  let renderedUnread = 0;
-  async function loadThreads() {
-    if (!state.user || !canChat) return threadCache;
-    try {
-      const result = await api(tradeApi + '?action=threads', { signal, cache: 'no-store' });
-      threadCache = { threads: result.threads || [], deleted: result.deleted || [], blocked: result.blocked || [], myKey: result.my_key || null, loaded: true };
-      // 相手が鍵を取りに来られるよう、トレード画面を開いたら自分の公開鍵を必ず登録しておく
-      ensureMyKey(threadCache.myKey).catch(() => {});
-    } catch {}
-    return threadCache;
-  }
-  const threadFor = token => threadCache.threads.find(thread => thread.role === 'guest' && thread.listing === token);
-  const unreadThreads = () => threadCache.threads.reduce((sum, thread) => sum + (thread.blocked ? 0 : thread.unread), 0);
-  /** 自分がブロックした相手のブロックを解除する（その相手との会話すべて） */
-  async function unblockThread(threadId, alias) {
-    if (!await confirmDialog(alias.replace(/さん$/, '') + 'さんのブロックを解除しますか？また相手とメッセージを送り合えるようになります。', { okLabel: '解除する', danger: false })) return false;
-    try {
-      await post(tradeApi, { action: 'thread_unblock', thread: threadId });
-    } catch (err) {
-      toast(tradeError(err), 'error');
-      return false;
-    }
-    const peer = threadCache.blocked.find(entry => entry.thread === threadId)?.peer_id
-      ?? threadCache.threads.find(thread => thread.id === threadId)?.peer_id;
-    for (const thread of threadCache.threads) {
-      if (thread.blocked_by_me && (thread.id === threadId || Number(thread.peer_id) === Number(peer))) thread.blocked = thread.blocked_by_me = false;
-    }
-    threadCache.blocked = threadCache.blocked.filter(entry => entry.thread !== threadId && Number(entry.peer_id) !== Number(peer));
-    toast('ブロックを解除しました', 'success');
-    return true;
-  }
-  /** 会話を自分の側だけ削除する（相手の履歴は残る） */
-  async function deleteThreads(ids) {
-    if (!ids.length) return false;
-    const message = ids.length === 1 ? 'この会話を削除しますか？' : `選んだ${ids.length}件の会話を削除しますか？`;
-    if (!await confirmDialog(message + '相手の画面には残ります。削除後7日間は「最近削除した会話」から復元できます。', { okLabel: '削除する' })) return false;
-    try {
-      await post(tradeApi, { action: 'thread_delete', threads: ids });
-    } catch (err) {
-      toast(tradeError(err), 'error');
-      return false;
-    }
-    await loadThreads();
-    const gone = new Set(ids);
-    threadCache.threads = threadCache.threads.filter(thread => !gone.has(thread.id));
-    for (const id of ids) encryptedChatDraft(state.user.id, id).clear();
-    setTradeUnread(unreadThreads());
-    toast(ids.length === 1 ? '会話を削除しました' : `${ids.length}件の会話を削除しました`, 'success');
-    return true;
-  }
-  /** 相談した側の表示名。自分の募集があればその表示名、無ければ連絡先、どちらも無ければ「相談者」 */
-  const myChatAlias = () => board.own?.alias || state.user?.display_name || (board.saved_contact ? '@' + board.saved_contact : '');
-
-  const chatTime = at => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }).format(at * 1000);
-  function chatDay(at) {
+  function listingDay(at) {
     const dayKey = ms => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric' }).format(ms);
     const yearOf = ms => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric' }).format(ms);
     const ms = at * 1000;
@@ -2662,87 +2639,16 @@ function mountTrade(view) {
   }
   function freshnessLabel(at) {
     const days = Math.floor((Date.now() / 1000 - at) / 86400);
-    if (chatDay(at) === '今日') return '今日更新';
-    if (chatDay(at) === '昨日') return '昨日更新';
+    if (listingDay(at) === '今日') return '今日更新';
+    if (listingDay(at) === '昨日') return '昨日更新';
     if (days < 7) return days + '日前に更新';
     if (days < 30) return Math.floor(days / 7) + '週間前に更新';
     return Math.max(1, Math.floor(days / 30)) + 'か月前に更新';
   }
-  function chatClock(at) {
-    const date = new Date(at * 1000);
-    const today = new Date();
-    const sameDay = date.toDateString() === today.toDateString();
-    return new Intl.DateTimeFormat('ja-JP', sameDay ? { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }
-      : { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
-  }
-
-  /* ---- 形のあるメッセージ（交換予定の提案・発送／到着の知らせ） ----
-     本文と同じく暗号化して送る。先頭の目印（見えない区切り文字＋sp1:）の後ろが JSON。 */
-  const RICH_PREFIX = '\u2063sp1:';
-  const encodeRich = data => RICH_PREFIX + JSON.stringify(data);
-  function decodeRich(text) {
-    if (typeof text !== 'string' || !text.startsWith(RICH_PREFIX)) return null;
-    try { const data = JSON.parse(text.slice(RICH_PREFIX.length)); return data && typeof data.t === 'string' ? data : null; } catch { return null; }
-  }
-  // 提案に載せる写真は、相手の端末で表示できるよう名前も持たせる（カタログを引き直さない）
-  const packCards = cards => cards.map(card => ({ c: Number(card.catalog_id), q: Number(card.quantity) || 1, m: card.member_name, k: card.kind_name, p: card.pose }));
-  const unpackCards = cards => (Array.isArray(cards) ? cards : []).slice(0, 30)
-    .map(card => ({ catalog_id: Number(card.c), quantity: Math.max(1, Math.min(99, Number(card.q) || 1)), member_name: String(card.m || ''), kind_name: String(card.k || ''), pose: String(card.p || '') }))
-    .filter(card => card.catalog_id > 0);
-  /** 一覧のプレビューや通報に使う、形のあるメッセージの短い説明 */
-  function richSummary(data, mine) {
-    if (data.t === 'plan') return mine ? '交換予定を提案しました' : '交換予定の提案が届きました';
-    if (data.t === 'splan') return ({
-      new: mine ? '交換を提案しました' : '交換の提案が届きました',
-      edit: mine ? '提案を変更しました' : '提案が変更されました',
-      agree: mine ? '提案に合意しました' : '相手が提案に合意しました',
-      agreed: '交換予定が確定しました',
-      confirm: mine ? '受け渡し完了を押しました' : '相手が受け渡し完了を押しました',
-      handover: mine ? '受け渡し完了を押しました' : '相手が受け渡し完了を押しました',
-      done: '交換が完了しました',
-      cancel: mine ? '提案を取り消しました' : '提案が取り消されました',
-    })[data.ev] || '交換予定';
-    if (data.t === 'ship') return '発送しました' + (data.tracking ? '（追跡番号 ' + data.tracking + '）' : '');
-    if (data.t === 'recv') return '受け取りました';
-    return '';
-  }
-  const messageText = (text, mine) => { const rich = decodeRich(text); return rich ? richSummary(rich, mine) : text; };
-  /** 会話画面を開かずに送る（交換予定の画面から発送・到着を知らせるとき） */
-  async function sendThreadText(thread, text) {
-    const me = await ensureMyKey(threadCache.myKey);
-    const { peer_pub: peerPub } = await api(tradeApi + '?action=thread&thread=' + thread.id + '&after=2147483647', { signal, cache: 'no-store' });
-    if (!peerPub) throw Object.assign(new Error('peer_not_ready'), { code: 'peer_not_ready' });
-    const sealed = await sealThread(me, peerPub, thread.id, text);
-    return post(tradeApi, { action: 'thread_send', thread: thread.id, ...sealed });
-  }
-  const threadWithUser = userId => userId ? threadCache.threads.find(thread => Number(thread.peer_id) === Number(userId) && !thread.blocked) : null;
-
-  /* ---- 共有の交換予定（メッセージの相手とふたりで持つ予定） ----
-     どちらも編集でき、受け渡しが終わったらふたりが「受け渡し完了」を押すと、
-     所持枚数・募集の反映と画像の受け渡しが確定する（api/trade-shared-plans.php）。
-     作る・変える・押す・取り消すたびに、会話に短い知らせ（splan）を送る。 */
   async function fetchPlans() {
     const { plans } = await api(tradeApi + '?action=plans', { signal, cache: 'no-store' });
     return plans;
   }
-  async function notifyPlan(plan, ev) {
-    const thread = threadCache.threads.find(item => item.id === plan.thread_id) || threadWithUser(plan.partner_user_id);
-    if (!thread) return false;
-    return sendThreadText(thread, encodeRich({ t: 'splan', id: plan.id, ev })).then(() => true, () => false);
-  }
-  /** 共有の交換予定を1件だけ開く（会話の知らせから） */
-  async function openSharedPlan(id) {
-    const { dialog, content, status } = exchangeDialog('交換予定');
-    status.textContent = '読み込み中…';
-    try {
-      const plan = (await fetchPlans()).find(item => item.id === id);
-      if (!dialog.open || !active()) return;
-      status.textContent = plan ? '' : 'この交換予定は見られません（削除された可能性があります）。';
-      if (plan) content.append(planCard(plan, dialog, () => { dialog.close(); openSharedPlan(id); }));
-      refreshPhotoIcons();
-    } catch (error) { status.textContent = tradeError(error); }
-  }
-  /** 自分の渡す写真の画像を、共有の交換に預ける（合意・受け渡し完了の前に呼ぶ） */
   async function depositPlanImages(plan, status) {
     if (!plan.share_images || !plan.give.length) return true;
     const { token } = await post(tradeApi, { action: 'plan_handover', id: plan.id });
@@ -2762,13 +2668,10 @@ function mountTrade(view) {
       const result = await post(tradeApi, { action: 'plan_agree', id: plan.id, revision: plan.revision, on: !plan.confirmed.me });
       if (result.done) {
         await loadTrade();
-        notifyPlan(result.plan, 'done');
         toast('交換が完了しました。所持枚数に反映しました', 'success');
       } else if (result.agreed) {
-        notifyPlan(result.plan, 'agreed');
         toast('交換予定として確定しました', 'success');
       } else if (!plan.confirmed.me) {
-        notifyPlan(result.plan, 'agree');
       }
       reopen();
     } catch (err) {
@@ -2790,1001 +2693,17 @@ function mountTrade(view) {
       const result = await post(tradeApi, { action: 'plan_handover_confirm', id: plan.id, revision: plan.revision, on: !plan.handover.me });
       if (result.done) {
         await loadTrade();
-        notifyPlan(result.plan, 'done');
         toast('交換が完了しました。所持枚数に反映しました', 'success');
         reopen();
         if (result.plan.want.length && result.plan.exchange_token) openExchange(result.plan.exchange_token);
         return;
       }
-      if (!plan.handover.me) notifyPlan(result.plan, 'handover');
       reopen();
     } catch (err) {
       toast(tradeError(err));
       button.disabled = false;
       if (err.data?.error === 'plan_changed' || err.data?.error === 'plan_not_agreed') reopen();
     }
-  }
-
-  /** 募集カードから相談を始める（既に会話があればそれを開く） */
-  async function startListingChat(listing, draft) {
-    if (!state.user) { toast('メッセージはログインすると使えます'); return; }
-    try {
-      const result = await post(tradeApi, { action: 'thread_open', listing: listing.token, alias: myChatAlias() });
-      const known = threadCache.threads.findIndex(thread => thread.id === result.thread.id);
-      if (known >= 0) threadCache.threads[known] = result.thread; else threadCache.threads.unshift(result.thread);
-      threadCache.myKey = result.my_key || null;
-      openThread(result.thread, { draft, listing });
-    } catch (error) {
-      toast(error.data?.error === 'rate_limited' ? '今日はこれ以上新しい相談を始められません'
-        : error.data?.error === 'thread_closed' ? 'この募集はメッセージを受け付けていません' : tradeError(error), 'error');
-    }
-  }
-
-  /** 会話を開く。会話は「メッセージ」タブの画面で読む（声かけ文と募集は画面をまたいで渡す） */
-  function openThread(thread, { draft = '', listing = null } = {}) {
-    try { sessionStorage.setItem('pv_thread_seed_' + thread.id, JSON.stringify({ draft, listing })); } catch {}
-    view.navigate('messages?thread=' + thread.id);
-  }
-  function takeThreadSeed(threadId) {
-    const key = 'pv_thread_seed_' + threadId;
-    try {
-      const seed = JSON.parse(sessionStorage.getItem(key) || 'null');
-      sessionStorage.removeItem(key);
-      return seed && typeof seed === 'object' ? seed : {};
-    } catch { return {}; }
-  }
-  const peerName = thread => thread.peer_alias.replace(/さん$/, '');
-  /** 会話のいちばん上に置く「何の募集についての相談か」の小さなカード（押すと募集を開く） */
-  function listingSummary(listing, mine) {
-    const card = tradeElement('a', '', 'msg-listing');
-    card.href = mine ? 'trade' : 'trade?listing=' + listing.token;
-    const title = tradeElement('span', mine ? 'あなたの募集' : (listing.alias || '相手') + 'さんの募集', 'msg-listing-title');
-    title.prepend(lucideGlyph('images'));
-    card.append(title);
-    const total = cards => cards.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
-    for (const [label, cards, cls] of [['譲', listing.give || [], 'give'], ['求', listing.want || [], 'want']]) {
-      if (!cards.length) continue;
-      const row = tradeElement('span', '', 'msg-listing-row');
-      // 同じメンバー・衣装はまとめ、ポーズだけを並べる（「勝又春 スタジャンコーデ（ヨリ・チュウ）」）
-      const groups = new Map();
-      for (const item of cards) {
-        const key = [item.member_name, item.kind_name].filter(Boolean).join(' ');
-        if (!groups.has(key)) groups.set(key, []);
-        if (item.pose && !groups.get(key).includes(item.pose)) groups.get(key).push(item.pose);
-      }
-      const [firstName, poses] = groups.entries().next().value;
-      const names = firstName + (poses.length ? '（' + poses.join('・') + '）' : '') + (groups.size > 1 ? ' ほか' + (groups.size - 1) + '種' : '');
-      row.append(tradeElement('b', label, 'msg-listing-side is-' + cls),
-        tradeElement('span', names, 'msg-listing-names'),
-        tradeElement('span', total(cards) + '枚', 'msg-listing-count'));
-      card.append(row);
-    }
-    const meta = [listingModes(listing).map(mode => mode === 'live' ? '手渡し' : '郵送').join('・'),
-      hasLive(listing) ? [dateLabel(listing), listing.event].filter(Boolean).join(' ') : '',
-      ...listingTerms(listing).map(key => TERM_LABELS[key])].filter(Boolean).join(' ・ ');
-    if (meta) card.append(tradeElement('span', meta, 'msg-listing-meta'));
-    const more = tradeElement('span', '募集を見る', 'msg-listing-more');
-    more.append(lucideGlyph('chevron-right'));
-    card.append(more);
-    return card;
-  }
-  /** 1件の会話（メッセージ画面の中に全画面で出す） */
-  function mountThreadView(page, thread, { draft = '', listing = null } = {}) {
-    let closed = false;
-    signal.addEventListener('abort', () => { closed = true; clearTimeout(timer); document.body.classList.remove('msg-thread-open'); }, { once: true });
-    document.body.classList.add('msg-thread-open');
-    const about = listing || board.listings.find(item => item.token === thread.listing) || (board.own?.token === thread.listing ? board.own : null);
-    const head = tradeElement('header', '', 'msg-thread-head');
-    // 上部は「戻る・相手・何の会話か」を1行にまとめる（相手の詳しい情報はその下に小さく）
-    const back = tradeElement('a', '', 'msg-back');
-    back.href = 'messages';
-    back.setAttribute('aria-label', 'メッセージ一覧に戻る');
-    back.innerHTML = '<i data-lucide="arrow-left" aria-hidden="true"></i>';
-    back.addEventListener('click', event => {
-      event.preventDefault();
-      view.navigate('messages', { replace: true });
-    });
-    const titleAvatar = tradeElement('span', '', 'trade-avatar msg-thread-avatar');
-    titleAvatar.setAttribute('aria-hidden', 'true');
-    renderAvatar(titleAvatar, thread.peer_alias, thread.peer_icon || null);
-    const title = tradeElement('h1', peerName(thread) + 'さん', 'msg-thread-title');
-    // 相手の名前はすぐ上にあるので、ここは「何の会話か」だけを短く（受け渡し方法も添える）
-    const modeText = about ? listingModes(about).map(mode => mode === 'live' ? '手渡し' : '郵送').join('・') : '';
-    const context = tradeElement('p', thread.origin === 'exchange' ? '交換の相手'
-      : thread.role === 'owner' ? 'あなたの募集' + (modeText ? '・' + modeText : '')
-      : about ? '募集への相談・' + modeText : '終了した募集について', 'msg-thread-context');
-    const titleText = tradeElement('div', '', 'msg-thread-name');
-    titleText.append(title, context);
-    // 右上の「⋯」: 相手の情報と通報・ブロックをここにしまい、上部を細く保つ
-    const more = tradeElement('details', '', 'trade-card-menu msg-thread-menu');
-    const moreLabel = tradeElement('summary', '⋯', 'btn');
-    moreLabel.setAttribute('aria-label', 'この会話のその他の操作');
-    const menu = tradeElement('div', '', 'trade-card-menu-items');
-    more.append(moreLabel, menu);
-    menu.addEventListener('click', event => {
-      if (event.target.closest('button, a')) more.open = false;
-    });
-    const bar = tradeElement('div', '', 'msg-thread-bar');
-    bar.append(back, titleAvatar, titleText, more);
-    const report = tradeButton('通報する', () => openChatReport({ kind: 'thread', id: thread.id, peerAlias: thread.peer_alias, transcript }), 'btn danger', 'flag');
-    // 話がまとまったら、この相手との交換予定をそのまま作る（一致した写真・連絡先・公演を下書きに入れる）
-    // 交換中の相手なら、同じ場所を「交換内容を開く」にする（ボタンは増やさない）
-    // 共有中の交換予定があれば、同じ場所を「交換予定を開く」にする
-    let sharedPlan = null;
-    // 会話を流しても隠れないよう、見出しの行（相手の名前の右）に置く
-    const planLink = thread.exchange
-      ? tradeButton('交換内容', () => view.navigate('trade?exchange=' + thread.exchange + '&open=1'), 'msg-plan-button', 'arrow-left-right')
-      : tradeButton('交換を提案する', () => sharedPlan ? openSharedPlan(sharedPlan.id) : openPlanFromThread(), 'msg-plan-button', 'calendar-clock');
-    planLink.setAttribute('aria-label', thread.exchange ? '交換内容を開く' : 'この相手に交換を提案する');
-    const planCache = new Map();
-    function syncPlanLink() {
-      if (thread.exchange) return;
-      planLink.lastChild.textContent = sharedPlan ? (sharedPlan.agreed ? '予定を開く' : '提案を開く') : '交換を提案する';
-      planLink.setAttribute('aria-label', sharedPlan
-        ? (sharedPlan.agreed ? '交換予定を開く' : '交換の提案を開く') : 'この相手に交換を提案する');
-    }
-    let plansLoading = null;
-    function refreshPlans() {
-      plansLoading = fetchPlans().then(plans => {
-        planCache.clear();
-        for (const item of plans) if (item.thread_id === thread.id) planCache.set(item.id, item);
-        sharedPlan = [...planCache.values()].find(item => item.status === 'planned') || null;
-        if (!closed) { syncPlanLink(); for (const fill of planFills) fill(); }
-      }).catch(() => {});
-      return plansLoading;
-    }
-    const planFills = new Set();
-    if (state.user) refreshPlans();
-    // 相手がどんな人か（送り主を受け取った側が確かめられるように）。最初の読み込みで「⋯」の中に埋める
-    const profile = tradeElement('div', '', 'msg-profile hidden');
-    profile.setAttribute('aria-label', peerName(thread) + 'さんについて');
-    // 自分が止めた相手なら、ここから解除できる
-    const unblock = tradeButton('ブロックを解除', async () => {
-      if (await unblockThread(thread.id, thread.peer_alias)) { setBlocked(false, false); updatePeerState(); poll(); }
-    }, 'btn ghost hidden', 'check');
-    // 通報せずにブロックだけする（相手には知らされない）
-    const blockOnly = tradeButton('ブロック', async () => {
-      if (!await confirmDialog(peerName(thread) + 'さんをブロックしますか？お互いにメッセージを送れなくなります。相手には知らされません。', { okLabel: 'ブロックする' })) return;
-      try {
-        await post(tradeApi, { action: 'thread_block', thread: thread.id });
-      } catch (err) {
-        toast(tradeError(err), 'error');
-        return;
-      }
-      setBlocked(true, true);
-      if (!threadCache.blocked.some(entry => Number(entry.peer_id) === Number(thread.peer_id))) {
-        threadCache.blocked.unshift({ thread: thread.id, peer_id: thread.peer_id, peer_alias: thread.peer_alias, peer_icon: thread.peer_icon || null });
-      }
-      toast('ブロックしました', 'success');
-    }, 'btn danger', 'shield');
-    const remove = tradeButton('この会話を削除', async () => {
-      if (await deleteThreads([thread.id])) { closed = true; view.navigate('messages', { replace: true }); }
-    }, 'btn danger', 'trash-2');
-    menu.append(profile, unblock, blockOnly, report, remove);
-    // 上に留めるのは「戻る・相手・⋯」の1行だけ。その下は交換予定のボタンだけを置き、会話と一緒に流す
-    head.append(bar);
-    more.before(planLink);
-    const intro = tradeElement('div', '', 'msg-thread-intro');
-    const status = tradeElement('p', '', 'muted trade-dialog-status');
-    status.setAttribute('role', 'status');
-    // 暗号化の話は利用者がすることが無いので出さない。困ったときの行き先だけを示す
-    const safety = tradeElement('p', '困ったときは右上の「⋯」から通報・ブロックできます。', 'msg-safety');
-    const log = tradeElement('div', '', 'trade-chat-log trade-thread-log');
-    log.setAttribute('role', 'log');
-    log.setAttribute('aria-live', 'polite');
-    const form = tradeElement('form', '', 'trade-chat-form');
-    const input = tradeElement('textarea');
-    input.rows = 1; input.maxLength = 500; input.enterKeyHint = 'send';
-    input.placeholder = 'メッセージを入力';
-    input.setAttribute('aria-label', 'メッセージ');
-    // 書きかけは端末に残し、閉じて開き直しても続きから書ける（送信したら消す）
-    const localDraft = encryptedChatDraft(state.user.id, thread.id);
-    input.disabled = true;
-    const PRIVATE_INFO = /〒|\d{3}-?\d{4}(?!\d)|0\d{1,4}-?\d{1,4}-?\d{3,4}|丁目|番地|号室/;
-    const syncComposerHints = () => {
-      privacyHint.classList.toggle('hidden', Boolean(thread.exchange || sharedPlan?.agreed) || !PRIVATE_INFO.test(input.value));
-      starters.classList.toggle('hidden', Boolean(transcript.length || input.value.trim() || blockState || !me));
-    };
-    input.addEventListener('input', () => { if (me) localDraft.save(me.draftKey, input.value); syncComposerHints(); });
-    const send = tradeElement('button', '', 'msg-send');
-    send.type = 'submit';
-    send.setAttribute('aria-label', '送信');
-    // アイコンは置き換え処理（lucide）を待たずに最初から SVG で描く。ブラウザや読み込みの順番によらず必ず出るように
-    send.innerHTML = '<svg class="msg-send-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>';
-    form.append(input, send);
-    const error = tradeElement('p', '', 'error');
-    error.setAttribute('role', 'alert');
-    const composer = tradeElement('div', '', 'msg-composer');
-    // 住所・電話番号らしきものを書いたときだけ出す、やんわりした注意（交換が決まった後は出さない）
-    const privacyHint = tradeElement('p', '住所や電話番号は、交換が決まって相手を確かめてから伝えるのがおすすめです。', 'msg-privacy-hint hidden');
-    privacyHint.setAttribute('role', 'note');
-    // 最初のひとことに迷わないよう、まだやり取りが無い会話にだけ書き出しの候補を出す（押すと入力欄に入る）
-    const starters = tradeElement('div', '', 'msg-starters hidden');
-    starters.setAttribute('role', 'group');
-    starters.setAttribute('aria-label', '書き出しの候補');
-    const starterTexts = thread.origin === 'exchange' ? ['交換ありがとうございました！', 'よろしくお願いします。']
-      : thread.role === 'owner' ? ['ご連絡ありがとうございます！', '確認してお返事しますね。', 'どの写真をお考えですか？']
-      : ['はじめまして。募集を見てご連絡しました。', 'まだ募集中ですか？',
-        about && hasLive(about) ? '当日の手渡しはできますか？' : '郵送での交換はできますか？'];
-    for (const text of starterTexts) {
-      starters.append(tradeButton(text, () => {
-        input.value = input.value.trim() ? input.value.trimEnd() + '\n' + text : text;
-        input.dispatchEvent(new Event('input'));
-        input.focus();
-      }, 'msg-starter'));
-    }
-    composer.append(error, privacyHint, starters, form);
-    log.append(safety);
-    // 募集から始まった会話は、何についての相談かを会話のいちばん上に小さく残す
-    if (thread.origin !== 'exchange' && about) log.append(listingSummary(about, thread.role === 'owner'));
-    page.replaceChildren(head, intro, status, log, composer);
-    refreshPhotoIcons();
-    // 会話は画面ごとスクロールする。いちばん下を見ているときだけ、新しい分へ追従する
-    const nearEnd = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
-    const scrollToEnd = () => window.scrollTo(0, document.documentElement.scrollHeight);
-    function openPlanFromThread() {
-      const match = thread.role === 'guest' && about ? matchingPhotos(about) : { offer: [], receive: [] };
-      const live = about && hasLive(about);
-      const nextDate = live ? listingDates(about).find(day => day >= board.today) || '' : '';
-      const pick = cards => cards.map(card => ({ ...card, catalog_id: Number(card.catalog_id), quantity: Number(card.quantity) || 1 }));
-      // 会話から作った交換予定は、相手と共有する（相手も同じ予定を見て編集できる）
-      openPlanEditor(null, async saved => {
-        // 共有しなかった予定は自分の手元だけ。相手には知らせない
-        if (!saved.thread) return;
-        sharedPlan = saved.plan || null;
-        syncPlanLink();
-        if (closed || !peerPub || !me) return;
-        await sendText(encodeRich({ t: 'splan', id: saved.id, ev: 'new' }));
-      }, { prefill: {
-        thread: thread.id,
-        draftKey: 'thread:' + thread.id,
-        partner_name: peerName(thread),
-        partner_user_id: thread.peer_id || null,
-        partner_contact: thread.role === 'guest' ? about?.contact || '' : '',
-        date: nextDate,
-        place: live ? [about.event, about.venue].filter(Boolean).join(' ') : '',
-        give: pick(match.offer || []),
-        want: pick(match.receive || []),
-      } });
-    }
-
-    const transcript = [];
-    const seen = new Set();
-    let lastId = 0;
-    let me = null;
-    let peerPub = thread.peer_pub;
-    let timer;
-    let lastActivity = Date.now();
-    let firstPoll = true;
-    const unblockInline = tradeButton('ブロックを解除', () => unblock.click(), 'btn', 'check');
-    let blockState = '';
-    const setBlocked = (blocked, byMe) => {
-      const next = blocked ? (byMe ? 'mine' : 'peer') : '';
-      if (next === blockState) return;
-      blockState = next;
-      thread.blocked = blocked;
-      thread.blocked_by_me = blocked && byMe;
-      composer.classList.toggle('hidden', blocked);
-      unblock.classList.toggle('hidden', !(blocked && byMe));
-      blockOnly.classList.toggle('hidden', blocked);
-      if (blocked && byMe) {
-        status.replaceChildren('この相手をブロックしています。新しいメッセージは送れません。', unblockInline);
-      } else {
-        status.textContent = blocked ? 'この会話は停止されています。新しいメッセージは送れません。' : '';
-      }
-    };
-    // 相手の鍵はサーバーが用意するので、相手がまだ一度も開いていなくても送れる
-    const updatePeerState = () => { send.disabled = !me || !peerPub; };
-    /* 日が変わるところに日付を出す。1対1の会話で相手の名前は上に出ているので、発言ごとの名前は出さない
-       （左が相手・右が自分。話し手が替わるところだけ CSS で間を空ける） */
-    let lastDay = '';
-    function placeMarkers(message, before = null) {
-      const day = chatDay(message.at);
-      if (day !== lastDay) {
-        log.insertBefore(tradeElement('p', day, 'msg-day'), before);
-        lastDay = day;
-      }
-    }
-    let peerIcon = thread.peer_icon || null;
-    function renderProfile(peer) {
-      if (!peer) return;
-      if (peer.icon && peer.icon !== peerIcon) { peerIcon = peer.icon; renderAvatar(titleAvatar, thread.peer_alias, peerIcon); }
-      // 名前とアイコンは上に出ているので、ここは事実と行き先だけを1行に並べる
-      const items = [];
-      if (Number(peer.rating?.count) > 0) {
-        items.push(tradeElement('span', `評価 ★${Number(peer.rating.average).toFixed(1)}（${Number(peer.rating.count)}件）`));
-      }
-      items.push(tradeElement('span', peer.trades ? '櫻フォトでの交換 ' + peer.trades + '回' : '櫻フォトでの交換はまだありません'));
-      if (peer.since) items.push(tradeElement('span', new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long' }).format(peer.since * 1000) + 'から'));
-      if (peer.contact) items.push(externalTradeLink('X @' + peer.contact, 'https://x.com/' + peer.contact, 'msg-profile-link'));
-      if (peer.listing) {
-        const open = tradeElement('a', '募集を見る', 'msg-profile-link');
-        open.href = 'trade?listing=' + peer.listing;
-        items.push(open);
-      }
-      profile.replaceChildren(...items);
-      profile.classList.remove('hidden');
-    }
-    /* 吹き出しは id ごとに覚えておき、編集・リアクションが届いたら中身だけ描き直す */
-    const bubbles = new Map();
-    let lastEntry = null;
-    let peerReadId = 0;
-    let changeCursor = 0;
-    async function fillBubble(entry) {
-      const { bubble, message } = entry;
-      const text = me ? await openThreadMessage(me, thread.id, message) : null;
-      const rich = decodeRich(text);
-      entry.text = text;
-      entry.rich = Boolean(rich);
-      const record = transcript.find(item => item.id === message.id);
-      const shown = text === null ? null : messageText(text, message.mine);
-      if (record) record.text = shown;
-      else transcript.push({ id: message.id, mine: message.mine, text: shown, at: message.at });
-      bubble.className = 'trade-chat-msg' + (message.mine ? ' mine' : '') + (rich ? ' trade-chat-rich' : '')
-        + (entry.prevSame ? ' msg-prev-same' : '') + (entry.nextSame ? ' msg-next-same' : '');
-      bubble.replaceChildren();
-      if (rich) renderRich(bubble, rich, message);
-      else bubble.append(tradeElement('p', text ?? '（このメッセージは表示できません）', text === null ? 'muted' : ''));
-      const time = tradeElement('time', chatTime(message.at));
-      if (message.edited) time.prepend(tradeElement('span', '編集済み', 'msg-edited'));
-      bubble.append(time);
-      if (message.mine && message.id <= peerReadId) time.prepend(readMarkNode());
-      renderReactions(entry);
-    }
-    function renderReactions(entry) {
-      entry.bubble.querySelector('.msg-reactions')?.remove();
-      const list = entry.message.reactions || [];
-      entry.bubble.classList.toggle('msg-has-reactions', Boolean(list.length));
-      if (!list.length) return;
-      const counts = new Map();
-      for (const item of list) counts.set(item.emoji, { count: (counts.get(item.emoji)?.count || 0) + 1, mine: counts.get(item.emoji)?.mine || item.mine });
-      const row = tradeElement('div', '', 'msg-reactions');
-      for (const [emoji, { count, mine }] of counts) {
-        const chip = tradeButton('', () => react(entry, mine ? '' : emoji), 'msg-reaction' + (mine ? ' mine' : ''));
-        chip.replaceChildren(tradeElement('span', emoji, 'msg-reaction-emoji'));
-        if (count > 1) chip.append(tradeElement('span', String(count)));
-        chip.setAttribute('aria-pressed', String(mine));
-        chip.setAttribute('aria-label', emoji + ' ' + count + '件' + (mine ? '（自分のリアクションを外す）' : ''));
-        row.append(chip);
-      }
-      entry.bubble.append(row);
-    }
-    async function add(message) {
-      if (seen.has(message.id)) return;
-      seen.add(message.id);
-      lastId = Math.max(lastId, message.id);
-      const follow = message.mine || nearEnd();
-      const bubble = tradeElement('div', '', 'trade-chat-msg');
-      bubble.dataset.id = message.id;
-      const entry = { bubble, message: { reactions: [], ...message } };
-      bubbles.set(message.id, entry);
-      bindMessageMenu(entry);
-      await fillBubble(entry);
-      placeMarkers(message);
-      // 同じ人が続けて（5分以内に）送った吹き出しは1つのまとまりに見せる（角を詰め、時刻はまとまりの最後だけ）
-      const prev = lastEntry && log.lastElementChild === lastEntry.bubble ? lastEntry : null;
-      if (prev && prev.message.mine === message.mine && message.at - prev.message.at < 300) {
-        prev.nextSame = entry.prevSame = true;
-        prev.bubble.classList.add('msg-next-same');
-        bubble.classList.add('msg-prev-same');
-      }
-      log.append(bubble);
-      lastEntry = entry;
-      syncComposerHints();
-      if (follow) scrollToEnd();
-      if (!message.mine) lastActivity = Date.now();
-    }
-    async function applyChange(message) {
-      const entry = bubbles.get(message.id);
-      if (!entry) return;
-      const contentChanged = message.ct !== entry.message.ct || message.edited !== entry.message.edited;
-      entry.message = { ...entry.message, ...message };
-      if (contentChanged) await fillBubble(entry);
-      else renderReactions(entry);
-    }
-    /* 長押し（PC は右クリック）で、リアクションと編集のメニューを出す */
-    const REACTIONS = ['👍', '❤️', '😂', '😮', '🙏', '🎉'];
-    const EDIT_WINDOW = 15 * 60;
-    function bindMessageMenu(entry) {
-      const { bubble } = entry;
-      let press = 0;
-      let start = null;
-      const cancel = () => { clearTimeout(press); press = 0; };
-      bubble.addEventListener('pointerdown', event => {
-        if (event.button !== 0 || event.target.closest('button, a, input, summary')) return;
-        start = [event.clientX, event.clientY];
-        press = setTimeout(() => { press = 0; bubble.dataset.pressed = '1'; openMessageMenu(entry); }, 480);
-      });
-      bubble.addEventListener('pointermove', event => {
-        if (press && start && Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 10) cancel();
-      });
-      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) bubble.addEventListener(type, cancel);
-      bubble.addEventListener('contextmenu', event => {
-        if (event.target.closest('button, a, input')) return;
-        event.preventDefault();
-        cancel();
-        openMessageMenu(entry);
-      });
-      // 長押しのあとの click（リンクやボタン）を拾わない
-      bubble.addEventListener('click', event => {
-        if (bubble.dataset.pressed) { delete bubble.dataset.pressed; event.preventDefault(); event.stopPropagation(); }
-      }, true);
-    }
-    function openMessageMenu(entry) {
-      if (closed || blockState || !me) return;
-      const { dialog, content, status: menuStatus } = exchangeDialog('リアクション');
-      // どのメッセージへの操作かを上に見せる（形のあるメッセージは要約）
-      const previewText = entry.rich ? (entry.bubble.querySelector('.trade-chat-rich-title, .trade-chat-status')?.textContent || '') : entry.text;
-      if (previewText) content.append(tradeElement('p', previewText, 'msg-menu-preview'));
-      const mineReaction = (entry.message.reactions || []).find(item => item.mine)?.emoji || '';
-      const row = tradeElement('div', '', 'msg-reaction-picker');
-      row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', 'リアクション');
-      for (const emoji of REACTIONS) {
-        const choice = tradeButton(emoji, async () => {
-          dialog.close();
-          await react(entry, emoji === mineReaction ? '' : emoji);
-        }, 'msg-reaction-choice');
-        choice.setAttribute('aria-pressed', String(emoji === mineReaction));
-        row.append(choice);
-      }
-      content.append(row);
-      const age = Date.now() / 1000 - entry.message.at;
-      if (entry.message.mine && !entry.rich && entry.text !== null && age < EDIT_WINDOW) {
-        content.append(tradeButton('メッセージを編集', () => { dialog.close(); openMessageEditor(entry); }, 'btn', 'sliders-horizontal'));
-      }
-      if (!entry.rich && entry.text) {
-        content.append(tradeButton('テキストをコピー', () => { dialog.close(); copyTradeText(entry.text); }, 'btn', 'link'));
-      }
-      if (window.lucide) lucide.createIcons();
-      menuStatus.textContent = '';
-    }
-    async function react(entry, emoji) {
-      try {
-        const result = await post(tradeApi, { action: 'thread_react', thread: thread.id, id: entry.message.id, emoji });
-        if (result.message) await applyChange(result.message);
-      } catch (err) { toast(tradeError(err), 'error'); }
-    }
-    function openMessageEditor(entry) {
-      const { dialog, content, status: editStatus } = exchangeDialog('メッセージを編集');
-      const field = tradeElement('textarea', '', 'msg-edit-input');
-      field.maxLength = 500;
-      field.rows = 4;
-      field.value = entry.text || '';
-      field.setAttribute('aria-label', '編集するメッセージ');
-      const left = () => Math.max(0, Math.ceil((entry.message.at + EDIT_WINDOW - Date.now() / 1000) / 60));
-      const hint = tradeElement('p', 'あと' + left() + '分まで編集できます。編集すると「編集済み」と表示されます。', 'muted trade-hint');
-      const save = tradeButton('保存する', async () => {
-        const text = field.value.trim();
-        if (!text) { editStatus.textContent = 'メッセージを入力してください。'; return; }
-        if (text === entry.text) { dialog.close(); return; }
-        save.disabled = true;
-        try {
-          const sealed = await sealThread(me, peerPub, thread.id, text);
-          const result = await post(tradeApi, { action: 'thread_edit', thread: thread.id, id: entry.message.id, ...sealed });
-          await applyChange({ ...entry.message, ...sealed, edited: true, changed: result.at });
-          dialog.close();
-        } catch (err) {
-          editStatus.textContent = err.data?.error === 'chat_edit_expired' ? '送信から15分を過ぎたため、編集できません。'
-            : err.data?.error === 'thread_key_changed' ? '暗号鍵が切り替わったため保存できませんでした。開き直してください。' : tradeError(err);
-          save.disabled = false;
-        }
-      }, 'btn primary', 'check');
-      content.append(field, hint, save);
-      if (window.lucide) lucide.createIcons();
-      setTimeout(() => field.focus(), 50);
-    }
-    function renderRich(bubble, data, message) {
-      if (data.t === 'splan' && typeof data.id === 'string') { renderPlanNotice(bubble, data, message); return; }
-      if (data.t !== 'plan') { bubble.append(tradeElement('p', richSummary(data, message.mine), 'trade-chat-status')); return; }
-      // 交換予定の提案。受け取った側から見ると、相手の「お渡し」が自分の「受け取り」になる
-      const give = unpackCards(data.give);
-      const want = unpackCards(data.want);
-      const [mineGive, mineWant] = message.mine ? [give, want] : [want, give];
-      bubble.append(tradeElement('strong', '交換の提案', 'trade-chat-rich-title'));
-      for (const [label, cards] of [['あなたが渡す', mineGive], ['あなたが受け取る', mineWant]]) {
-        if (!cards.length) continue;
-        const list = tradeElement('ul', '', 'trade-chat-rich-list');
-        list.setAttribute('aria-label', label);
-        for (const card of cards) list.append(tradeElement('li', photoLabel(card) + ' ×' + card.quantity));
-        const count = cards.reduce((sum, card) => sum + Number(card.quantity), 0);
-        bubble.append(tradeElement('small', label + ' ' + count + '枚', 'trade-chat-rich-label'), list);
-      }
-      const when = [data.date, data.time, data.place].filter(value => typeof value === 'string' && value).join(' ');
-      if (when) bubble.append(tradeElement('small', '日時・場所：' + when, 'trade-chat-rich-label'));
-      if (message.mine) return;
-      bubble.append(tradeButton('この内容で交換を提案する', () => openPlanEditor(null, async saved => {
-        if (saved.thread && !closed && me && peerPub) await sendText(encodeRich({ t: 'splan', id: saved.id, ev: 'new' }));
-      }, { prefill: {
-        thread: thread.id,
-        draftKey: 'proposal:' + thread.id + ':' + message.id,
-        partner_name: peerName(thread),
-        partner_user_id: thread.peer_id || null,
-        partner_contact: thread.role === 'guest' ? about?.contact || '' : '',
-        date: typeof data.date === 'string' ? data.date : '', time: typeof data.time === 'string' ? data.time : '',
-        place: typeof data.place === 'string' ? data.place.slice(0, 120) : '',
-        give: mineGive, want: mineWant,
-      } }), 'btn primary trade-chat-rich-action', 'calendar-clock'));
-    }
-    /** 共有の交換予定の知らせ。中身はサーバーの予定から出す（最新の内容・状態を見せる） */
-    // ボタンと中身は、同じ予定のいちばん新しい知らせにだけ出す（古い知らせは見出しだけ残す）
-    const latestNotice = new Map();
-    function renderPlanNotice(bubble, data, message) {
-      bubble.classList.add('trade-chat-plan-notice');
-      const previous = latestNotice.get(data.id);
-      if (previous) { previous.detail.remove(); previous.open.remove(); planFills.delete(previous.fill); }
-      bubble.append(tradeElement('strong', richSummary(data, message.mine), 'trade-chat-rich-title'));
-      const detail = tradeElement('small', '', 'trade-chat-rich-label');
-      const open = tradeButton('提案を開く', () => openSharedPlan(data.id), 'btn trade-chat-rich-action', 'calendar-days');
-      bubble.append(detail, open);
-      const fill = () => {
-        const plan = planCache.get(data.id);
-        if (!plan) { detail.textContent = ''; return; }
-        const count = cards => cards.reduce((sum, card) => sum + Number(card.quantity || 0), 0);
-        const parts = [];
-        if (plan.give.length) parts.push('渡す ' + count(plan.give) + '枚');
-        if (plan.want.length) parts.push('受け取る ' + count(plan.want) + '枚');
-        const meta = planMeta(plan);
-        if (meta) parts.push(meta);
-        open.lastChild.textContent = plan.agreed ? '交換予定を開く' : '提案を開く';
-        const state = plan.status === 'done' ? '完了' : plan.status === 'cancelled' ? '取消'
-          : plan.agreed ? '確定' : '提案中';
-        detail.textContent = (state ? '【' + state + '】 ' : '') + parts.join(' ・ ');
-      };
-      planFills.add(fill);
-      latestNotice.set(data.id, { detail, open, fill });
-      fill();
-      // 新しく届いた知らせは、予定が変わったしるしなので取り直す（最初の読み込みは開いたときに取っている）
-      if (!firstPoll) refreshPlans();
-    }
-    /** 本文を暗号化して送る（入力欄から・提案から共通） */
-    async function sendText(text) {
-      error.textContent = '';
-      try {
-        const sealed = await sealThread(me, peerPub, thread.id, text);
-        const result = await post(tradeApi, { action: 'thread_send', thread: thread.id, ...sealed });
-        await add({ id: result.id, mine: true, at: result.at, ...sealed });
-        lastActivity = Date.now();
-        return true;
-      } catch (err) {
-        const code = err.data?.error;
-        if (code === 'thread_key_changed') {
-          // 相手か自分の鍵が切り替わった。自分の鍵をサーバーから取り直し、相手の新しい鍵は次の poll で受け取る
-          me = await ensureMyKey(undefined).catch(() => me);
-          error.textContent = '送れませんでした。もう一度送ってください。';
-          poll();
-        } else if (code === 'thread_blocked') {
-          setBlocked(true, thread.blocked_by_me);
-        } else {
-          error.textContent = err.status === 429 ? '送信が多すぎます。少し待ってください。' : tradeError(err);
-        }
-        return false;
-      }
-    }
-    // 相手が読んだ自分の最後のメッセージにだけ「既読」を付ける（LINE と同じく1か所）
-    // 既読は時刻の上のチェックマーク（読み上げでは「既読」）
-    // 相手が読んだ自分のメッセージには、時刻の上にチェックを付ける。時刻はまとまりの最後にだけ出るので、
-    // チェックも時刻が見えている吹き出しにだけ見える（まとまりの途中は CSS で時刻ごと隠れる）
-    function readMarkNode() {
-      const mark = tradeElement('small', '', 'trade-chat-read');
-      mark.setAttribute('role', 'img');
-      mark.setAttribute('aria-label', '既読');
-      mark.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
-      return mark;
-    }
-    function showRead(peerRead) {
-      peerReadId = Math.max(peerReadId, peerRead);
-      for (const { bubble, message } of bubbles.values()) {
-        if (!message.mine || message.id > peerReadId) continue;
-        const time = bubble.querySelector(':scope > time');
-        if (time && !time.querySelector('.trade-chat-read')) time.prepend(readMarkNode());
-      }
-    }
-    async function poll() {
-      clearTimeout(timer);
-      if (closed || !active()) return;
-      if (!document.hidden) {
-        try {
-          const result = await api(tradeApi + '?action=thread&thread=' + thread.id + '&after=' + lastId + (changeCursor ? '&since=' + changeCursor : ''), { signal, cache: 'no-store' });
-          if (closed) return;
-          if (result.peer_pub !== peerPub) peerPub = result.peer_pub;
-          if (result.peer) renderProfile(result.peer);
-          for (const message of result.messages) await add(message);
-          for (const message of result.changes || []) await applyChange(message);
-          // 同じ秒の変更を取りこぼさないよう、次回はこの時刻「以降」を取る（重複して届いても描き直すだけ）
-          if (result.now) changeCursor = result.now;
-          showRead(result.peer_read || 0);
-          // まだやり取りが無い会話だけ、一致した写真から作った声かけ文を下書きに入れる
-          if (draft && !transcript.length && !input.value) { input.value = draft; draft = ''; }
-          setBlocked(Boolean(result.blocked), Boolean(result.blocked_by_me));
-          syncComposerHints();
-          if (!result.blocked) updatePeerState();
-          if (thread.unread) { thread.unread = 0; setTradeUnread(unreadThreads()); }
-          if (firstPoll) {
-            firstPoll = false;
-            scrollToEnd();
-          }
-        } catch (err) {
-          if (err.status === 404) { closed = true; status.textContent = 'この会話は見られなくなりました。'; composer.classList.add('hidden'); return; }
-        }
-      }
-      const quiet = Date.now() - lastActivity > 120000;
-      timer = setTimeout(poll, pollDelay(quiet ? 20000 : 5000));
-    }
-    // スマホ（ホーム画面のアプリを含む）で送信ボタンを押しても入力欄のフォーカスを外さない。
-    // 外れるとキーボードが一度閉じて開き直し、画面が上下に跳ねる
-    send.addEventListener('pointerdown', event => {
-      if (document.activeElement === input) event.preventDefault();
-    });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      const text = input.value.trim();
-      if (!text || send.disabled) return;
-      const typing = document.activeElement === input;
-      send.disabled = true;
-      try {
-        if (await sendText(text)) {
-          if (input.value.trim() === text) {
-            input.value = '';
-            localDraft.clear();
-            syncComposerHints();
-          }
-          offerPush();
-        }
-      } finally {
-        // キーボードを閉じていた人に、送信のたびキーボードを出し直さない
-        if (!composer.classList.contains('hidden')) { send.disabled = !me || !peerPub; if (typing) input.focus({ preventScroll: true }); }
-      }
-    });
-    // キーボードが出て画面が狭くなったら、最後の発言が隠れないよう下へ合わせる（下を見ていたときだけ）
-    if (window.visualViewport) {
-      let atEnd = true;
-      window.addEventListener('scroll', () => { atEnd = nearEnd(); }, { passive: true, signal });
-      let lastHeight = window.visualViewport.height;
-      window.visualViewport.addEventListener('resize', () => {
-        const height = window.visualViewport.height;
-        if (height < lastHeight && atEnd) requestAnimationFrame(scrollToEnd);
-        lastHeight = height;
-      }, { signal });
-    }
-    input.addEventListener('keydown', event => {
-      // パソコンでは Enter で送信、Shift+Enter で改行。スマホのキーボードは改行のまま
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && matchMedia('(pointer: fine)').matches) {
-        event.preventDefault();
-        form.requestSubmit();
-      }
-    });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }, { signal });
-    send.disabled = true;
-    status.textContent = '読み込み中…';
-    // 鍵はログインしていればサーバーから受け取れる（どの端末でも同じ鍵）
-    ensureMyKey(threadCache.myKey).then(async saved => {
-      if (closed) return;
-      const savedText = await localDraft.read(saved.draftKey);
-      if (closed) return;
-      input.value = savedText;
-      input.disabled = false;
-      me = saved;
-      status.textContent = '';
-      updatePeerState();
-      poll();
-    }).catch(err => {
-      if (closed) return;
-      status.textContent = err?.data?.error === 'chat_key_unavailable' ? friendlyError(err)
-        : 'メッセージを読み込めませんでした。電波の良い場所でもう一度お試しください。';
-      setTimeout(() => { if (!closed && !me) location.reload(); }, pollDelay(30000));
-    });
-    /* 送ったあと一度だけ、返事を通知で受け取れることを知らせる（オンにできる端末で、まだ決めていないときだけ） */
-    async function offerPush() {
-      if (closed || page.querySelector('.trade-push-offer')) return;
-      try { if (localStorage.getItem('pv_push_offer')) return; } catch {}
-      if (await pushState().catch(() => '') !== 'off' || Notification.permission !== 'default') return;
-      const offer = tradeElement('p', '返事が来たら通知で知らせることができます。', 'muted trade-hint trade-push-offer');
-      const turnOn = tradeElement('button', '通知をオンにする', 'trade-panel-link');
-      turnOn.type = 'button';
-      turnOn.addEventListener('click', async () => {
-        try { localStorage.setItem('pv_push_offer', '1'); } catch {}
-        try { await enablePush(); offer.textContent = '通知をオンにしました。設定からいつでもオフにできます。'; }
-        catch (err) { offer.textContent = pushErrorText(err); }
-      });
-      offer.append(' ', turnOn);
-      composer.before(offer);
-      try { localStorage.setItem('pv_push_offer', '1'); } catch {}
-    }
-  }
-
-  /** 一覧の「編集」: 選んだ会話をまとめて削除する */
-  const inboxEdit = { on: false, selected: new Set() };
-  /** 相談の一覧（自分の募集への相談と、自分が送った相談）。メッセージ画面の最初に出す */
-  function renderThreadInbox(page) {
-    // 「メッセージで相談」を開いただけで1通も無い会話は、一覧に並べない（相手側にも空の行が出ないように）。
-    // 開いたままの交換や未読がある会話は残す
-    const threads = threadCache.threads.filter(thread => thread.last || thread.exchange || thread.unread);
-    for (const id of inboxEdit.selected) if (!threads.some(thread => thread.id === id)) inboxEdit.selected.delete(id);
-    if (!threads.length) inboxEdit.on = false;
-    const editing = inboxEdit.on;
-    const heading = tradeElement('div', '', 'page-heading');
-    heading.append(tradeElement('h1', 'メッセージ'));
-    if (threads.length) {
-      const toggle = tradeButton(editing ? '完了' : '編集', () => {
-        inboxEdit.on = !inboxEdit.on;
-        inboxEdit.selected.clear();
-        renderThreadInbox(page);
-      }, 'btn ghost msg-edit-toggle');
-      toggle.setAttribute('aria-pressed', String(editing));
-      heading.append(toggle);
-    }
-    const status = tradeElement('p', '', 'muted trade-dialog-status');
-    status.setAttribute('role', 'status');
-    status.textContent = !canChat ? 'この端末のブラウザではメッセージを使えません。'
-      : !threadCache.loaded ? 'メッセージを読み込めませんでした。電波の良い場所でもう一度お試しください。'
-      : threads.length ? '' : 'まだメッセージはありません。トレードの募集カードから相談を始められます。';
-    const list = tradeElement('div', '', 'trade-thread-list' + (editing ? ' is-editing' : ''));
-    const removeSelected = tradeButton('', async () => {
-      if (await deleteThreads([...inboxEdit.selected])) {
-        inboxEdit.selected.clear();
-        if (!threadCache.threads.length) inboxEdit.on = false;
-        renderThreadInbox(page);
-      }
-    }, 'btn danger msg-edit-delete', 'trash-2');
-    const removeLabel = tradeElement('span');
-    removeSelected.append(removeLabel);
-    const syncRemove = () => {
-      const count = inboxEdit.selected.size;
-      removeLabel.textContent = count ? `削除（${count}件）` : '削除する会話を選択';
-      removeSelected.disabled = !count;
-    };
-    for (const thread of threads) {
-      const row = tradeElement('a', '', 'trade-thread-row');
-      row.href = 'messages?thread=' + thread.id;
-      if (editing) {
-        const picked = inboxEdit.selected.has(thread.id);
-        row.setAttribute('role', 'checkbox');
-        row.setAttribute('aria-checked', String(picked));
-        row.classList.toggle('is-selected', picked);
-        const check = tradeElement('span', '', 'trade-thread-check');
-        check.setAttribute('aria-hidden', 'true');
-        row.append(check);
-      }
-      const avatar = tradeElement('div', '', 'trade-avatar');
-      avatar.setAttribute('aria-hidden', 'true');
-      renderAvatar(avatar, thread.peer_alias, thread.peer_icon || null);
-      // 1件は「名前・時刻」と「最新の1通・未読数」の2行だけ（何の相談かは会話の上部に出す）
-      const text = tradeElement('div', '', 'trade-thread-text');
-      const preview = tradeElement('span', thread.last ? '…' : 'まだメッセージはありません', 'trade-thread-preview');
-      const top = tradeElement('div', '', 'trade-thread-top');
-      top.append(tradeElement('strong', thread.peer_alias));
-      // 何の会話かは小さな札で（交換中 → 自分の募集への相談 の順に目立たせる）
-      const tag = thread.exchange ? ['交換中', ' is-exchange'] : thread.role === 'owner' ? ['あなたの募集', ''] : null;
-      if (tag) top.append(tradeElement('span', tag[0], 'trade-thread-tag' + tag[1]));
-      top.append(tradeElement('time', chatClock(thread.updated_at)));
-      const bottom = tradeElement('div', '', 'trade-thread-bottom');
-      bottom.append(preview);
-      text.append(top, bottom);
-      if (thread.last) {
-        // 最新の1通は端末で復号して見せる（読めない端末では案内に置き換える）
-        ensureMyKey(threadCache.myKey).then(me => openThreadMessage(me, thread.id, thread.last)).then(plain => {
-          preview.textContent = plain === null ? '（表示できないメッセージ）' : (thread.last.mine ? 'あなた: ' : '') + messageText(plain, thread.last.mine).replace(/\s+/g, ' ');
-        }, () => { preview.textContent = ''; });
-      }
-      if (thread.unread && !thread.blocked) row.classList.add('has-unread');
-      row.append(avatar, text);
-      if (thread.blocked) bottom.append(tradeElement('span', thread.blocked_by_me ? 'ブロック中' : '停止中', 'trade-thread-blocked'));
-      else if (thread.unread) bottom.append(tradeElement('span', String(thread.unread), 'trade-chat-unread'));
-      row.setAttribute('aria-label', thread.peer_alias + (thread.unread ? '、未読' + thread.unread + '件' : ''));
-      row.addEventListener('click', event => {
-        if (editing) {
-          event.preventDefault();
-          const picked = !inboxEdit.selected.has(thread.id);
-          picked ? inboxEdit.selected.add(thread.id) : inboxEdit.selected.delete(thread.id);
-          row.classList.toggle('is-selected', picked);
-          row.setAttribute('aria-checked', String(picked));
-          syncRemove();
-          return;
-        }
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-        event.preventDefault();
-        view.navigate(row.href);
-      });
-      if (editing) {
-        row.addEventListener('keydown', event => {
-          if (event.key === ' ') { event.preventDefault(); row.click(); }
-        });
-      }
-      list.append(row);
-    }
-    // まだ会話が無いときは、空の一覧の代わりに「次の一歩」を1つだけ示す
-    let inboxStart = status;
-    if (canChat && threadCache.loaded && !threads.length) {
-      inboxStart = tradeElement('div', '', 'empty-panel msg-inbox-empty');
-      const icon = tradeElement('span', '', 'empty-icon');
-      icon.setAttribute('aria-hidden', 'true');
-      icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>';
-      const lead = tradeElement('p', 'まだメッセージはありません');
-      lead.setAttribute('role', 'status');
-      const actions = tradeElement('div', '', 'empty-actions');
-      actions.append(tradeLink('募集を見る', 'trade', 'btn primary'));
-      inboxStart.append(icon, lead, tradeElement('p', '気になる募集カードの「メッセージで相談」から、相手と話し始められます。'), actions);
-    }
-    const parts = [heading, inboxStart, list];
-    if (!editing && threadCache.loaded && threadCache.deleted.length) {
-      const recent = tradeElement('details', '', 'msg-recent');
-      recent.open = page.querySelector('.msg-recent')?.open || false;
-      const entries = threadCache.deleted;
-      recent.append(tradeElement('summary', `最近削除した会話（${entries.length}件）`));
-      recent.append(tradeElement('p', entries.length
-        ? '削除から7日間は履歴を復元できます。複数回削除した場合は、最初に期限を迎える日時を表示しています。'
-        : '過去7日間に削除した会話はありません。', 'muted trade-hint'));
-      const rows = tradeElement('ul', '', 'msg-blocked-list');
-      for (const entry of entries) {
-        const item = tradeElement('li', '', 'msg-blocked-row');
-        const info = tradeElement('div');
-        const deadline = new Date(entry.expires_at * 1000).toLocaleString('ja-JP', {
-          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
-        });
-        info.append(tradeElement('strong', entry.peer_alias, 'msg-blocked-name'),
-          tradeElement('small', deadline + 'まで', 'muted'));
-        const restore = tradeButton('復元', async () => {
-          restore.disabled = true;
-          try {
-            await post(tradeApi, { action: 'thread_restore', thread: entry.id });
-            toast('会話を復元しました', 'success');
-          } catch (err) {
-            toast(err?.data?.error === 'restore_unavailable' ? 'この会話はもう復元できません。' : tradeError(err), 'error');
-          }
-          await loadThreads();
-          if (active()) {
-            setTradeUnread(unreadThreads());
-            renderThreadInbox(page);
-          }
-        });
-        restore.setAttribute('aria-label', entry.peer_alias + 'との会話を復元');
-        item.append(info, restore);
-        rows.append(item);
-      }
-      recent.append(rows);
-      parts.splice(1, 0, recent);
-    }
-    if (editing) {
-      syncRemove();
-      const bar = tradeElement('div', '', 'msg-edit-bar');
-      bar.append(removeSelected);
-      parts.push(bar);
-    } else if (threadCache.blocked.length) {
-      // ブロックした相手（会話を消した相手も含む）。ここから解除できる
-      const blockedBox = tradeElement('section', '', 'msg-blocked');
-      blockedBox.setAttribute('aria-labelledby', 'msg-blocked-title');
-      const title = tradeElement('h2', 'ブロックした相手');
-      title.id = 'msg-blocked-title';
-      const rows = tradeElement('ul', '', 'msg-blocked-list');
-      for (const entry of threadCache.blocked) {
-        const item = tradeElement('li', '', 'msg-blocked-row');
-        const avatar = tradeElement('span', '', 'trade-avatar');
-        avatar.setAttribute('aria-hidden', 'true');
-        renderAvatar(avatar, entry.peer_alias, entry.peer_icon || null);
-        const release = tradeButton('解除', async () => {
-          release.disabled = true;
-          if (await unblockThread(entry.thread, entry.peer_alias)) renderThreadInbox(page);
-          else release.disabled = false;
-        }, 'btn', 'check');
-        release.setAttribute('aria-label', entry.peer_alias.replace(/さん$/, '') + 'さんのブロックを解除');
-        item.append(avatar, tradeElement('span', entry.peer_alias, 'msg-blocked-name'), release);
-        rows.append(item);
-      }
-      blockedBox.append(title, rows);
-      parts.push(blockedBox);
-    }
-    page.replaceChildren(...parts);
-    refreshPhotoIcons();
-  }
-
-  /** メッセージ画面（下のタブ「メッセージ」）。?thread= があればその会話、無ければ一覧 */
-  async function mountMessagesPage() {
-    root.classList.add('is-messages');
-    const page = tradeElement('section', '', 'msg-page');
-    page.setAttribute('aria-label', 'メッセージ');
-    page.append(tradeElement('p', '読み込み中…', 'muted trade-dialog-status'));
-    $('#view-trade').prepend(page);
-    const threadId = tradeParams.get('thread');
-    if (!threadId) {
-      await loadThreads();
-      if (!active()) return;
-      if (threadCache.loaded) setTradeUnread(unreadThreads());
-      renderThreadInbox(page);
-      // 開いている間はときどき一覧を確かめ直す（会話を開いていないときの新着に気づけるように）
-      const inboxSnapshot = () => JSON.stringify([threadCache.deleted,
-        threadCache.threads.map(thread => [thread.id, thread.unread, thread.updated_at, thread.blocked, thread.last?.id])]);
-      const watch = async () => {
-        if (!active()) return;
-        if (!document.hidden) {
-          const before = inboxSnapshot();
-          await loadThreads();
-          if (!active()) return;
-          if (threadCache.loaded) setTradeUnread(unreadThreads());
-          if (!inboxEdit.on && inboxSnapshot() !== before) renderThreadInbox(page);
-        }
-        setTimeout(watch, pollDelay(30000));
-      };
-      setTimeout(watch, pollDelay(30000));
-      return;
-    }
-    // 会話は募集の情報（相手の募集・一致した写真）も使うので、一覧と一緒に読む
-    await loadTrade();
-    if (!active()) return;
-    const thread = threadCache.threads.find(item => String(item.id) === threadId);
-    if (!thread) {
-      toast('この会話は見つかりませんでした');
-      view.navigate('messages', { replace: true });
-      return;
-    }
-    mountThreadView(page, thread, takeThreadSeed(thread.id));
-  }
-
-  /** チャットの通報。保存されている本文は暗号文なので、通報する人が復号した直近のやり取りを添える */
-  function openChatReport({ kind, id, peerAlias, transcript }) {
-    const { dialog, content, status, close } = exchangeDialog('相手を通報');
-    const form = tradeElement('form', '', 'trade-fields');
-    const reasonField = tradeElement('fieldset', '', 'trade-terms');
-    reasonField.append(tradeElement('legend', '理由'));
-    const reasons = ['迷惑・しつこい連絡', '詐欺・約束を守らない', '暴言・嫌がらせ', '個人情報をさらす・求める', 'その他'];
-    reasons.forEach((label, index) => {
-      const option = tradeElement('label');
-      const radio = tradeElement('input');
-      radio.type = 'radio'; radio.name = 'chat-report-reason'; radio.value = label; radio.required = true;
-      if (index === 0) radio.checked = true;
-      option.append(radio, tradeElement('span', label));
-      reasonField.append(option);
-    });
-    const detail = tradeElement('textarea', '', 'trade-report-detail');
-    detail.maxLength = 400; detail.rows = 3;
-    detail.placeholder = '状況をくわしく（任意）';
-    const detailLabel = tradeElement('label', '詳しい状況（任意）', 'field-label');
-    detailLabel.append(detail);
-    const readable = transcript.filter(entry => entry.text !== null).slice(-20);
-    const attach = tradeElement('label', '', 'check-round');
-    const attachBox = tradeElement('input');
-    attachBox.type = 'checkbox'; attachBox.checked = readable.length > 0; attachBox.disabled = !readable.length;
-    attach.append(attachBox, document.createTextNode(`直近のやり取り（${readable.length}件）を添える`));
-    const block = tradeElement('label', '', 'check-round');
-    const blockBox = tradeElement('input');
-    blockBox.type = 'checkbox'; blockBox.checked = true;
-    block.append(blockBox, document.createTextNode('この相手とのメッセージを止める'));
-    const note = tradeElement('p', '管理者が確認するのは、あなたが添えたメッセージだけです。相手に通報したことは知らされません。', 'muted trade-hint');
-    if (kind !== 'thread') block.classList.add('hidden');
-    const error = tradeElement('p', '', 'error');
-    error.setAttribute('role', 'alert');
-    const submit = tradeElement('button', '管理者に送る', 'btn primary');
-    submit.type = 'submit';
-    form.append(tradeElement('p', peerAlias.replace(/さん$/, '') + 'さんとのメッセージ', 'muted'), reasonField, detailLabel, attach, block, note, error, submit);
-    content.append(form);
-    dialog.addEventListener('cancel', event => { if (submit.disabled) event.preventDefault(); });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (submit.disabled) return;
-      submit.disabled = close.disabled = true;
-      error.textContent = '';
-      const reason = form.querySelector('input[name="chat-report-reason"]:checked')?.value || 'その他';
-      const excerpt = attachBox.checked ? readable.map(entry => ({ id: entry.id, mine: entry.mine, at: entry.at, text: entry.text.slice(0, 500) })) : [];
-      try {
-        const result = await post(tradeApi, {
-          action: 'chat_report', kind, [kind === 'thread' ? 'thread' : 'exchange']: id,
-          reason: [reason, detail.value.trim()].filter(Boolean).join('\n'), excerpt,
-          block: kind === 'thread' && blockBox.checked,
-        });
-        dialog.close();
-        toast(result.already_reported ? 'この相手は通報済みです' : result.mail_sent ? '管理者に通報しました' : '通報を受け付けました', 'success');
-        if (kind === 'thread' && blockBox.checked) {
-          const known = threadCache.threads.find(thread => thread.id === id);
-          if (known) known.blocked = true;
-          if (messagesMode) view.navigate('messages', { replace: true });
-        }
-      } catch (err) {
-        error.textContent = err.status === 429 ? '通報が多すぎます。時間をおいてお試しください。' : tradeError(err);
-      } finally {
-        submit.disabled = close.disabled = false;
-      }
-    });
-    status.textContent = '';
   }
 
   /** QR の下に出す「交換コード」（数字8桁）。QR が読めないときに相手が入力する */
@@ -3807,9 +2726,7 @@ function mountTrade(view) {
     const option = (title, detail, run, icon) => {
       const button = tradeElement('button', '', 'trade-qr-plan trade-method');
       button.type = 'button';
-      const glyph = tradeElement('i');
-      glyph.dataset.lucide = icon;
-      glyph.setAttribute('aria-hidden', 'true');
+      const glyph = photoIcons.create(icon);
       button.append(glyph, tradeElement('strong', title), tradeElement('span', detail, 'muted'));
       button.addEventListener('click', () => { dialog.close(); run(); });
       list.append(button);
@@ -3817,10 +2734,9 @@ function mountTrade(view) {
     if (state.user && !sharedView) option('写真を選んで交換', '募集なしで、渡す・受け取る写真をその場で選んでQRを作ります', () => startQuickExchange(), 'images');
     option('QRで交換', state.user && !sharedView ? '公開中の募集や交換予定の内容で、自分のQRコードを出します' : '自分のQRコードを相手に読み取ってもらいます', startQrExchange, 'qr-code');
     option('QRコードを読み取る', '相手のQRコードをカメラで読み取ります', openQrScanner, 'camera');
-    if (state.user && !sharedView && canChat) option('コードで交換', '相手のQRに表示された8桁の番号を入力します', chooseCodeRole, 'key-round');
+    if (state.user && !sharedView) option('コードで交換', '相手のQRに表示された8桁の番号を入力します', chooseCodeRole, 'key-round');
     if (state.user && !sharedView) option('手動で反映', '相手が櫻フォトを使っていないときに、自分の所持だけに反映します', startManualExchange, 'check');
     content.append(list);
-    if (window.lucide) lucide.createIcons();
   }
   /** 手動: 募集があればその内容から、無ければ写真を選んで、自分の所持だけに反映する */
   function startManualExchange(prefill = null) {
@@ -3878,8 +2794,8 @@ function mountTrade(view) {
     amount.value = String(Math.min(card.quantity, initial));
     amount.required = true;
     const stepper = tradeElement('span', '', 'trade-settle-stepper');
-    const minus = tradeButton('−', () => step(-1));
-    const plus = tradeButton('＋', () => step(1));
+    const minus = tradeButton('', () => step(-1), 'btn', 'minus');
+    const plus = tradeButton('', () => step(1), 'btn', 'plus');
     minus.setAttribute('aria-label', photoLabel(card) + 'を1枚減らす');
     plus.setAttribute('aria-label', photoLabel(card) + 'を1枚増やす');
     const sync = () => {
@@ -3938,15 +2854,12 @@ function mountTrade(view) {
     ]) {
       const button = tradeElement('button', '', 'trade-qr-plan trade-method');
       button.type = 'button';
-      const glyph = tradeElement('i');
-      glyph.dataset.lucide = icon;
-      glyph.setAttribute('aria-hidden', 'true');
+      const glyph = photoIcons.create(icon);
       button.append(glyph, tradeElement('strong', title), tradeElement('span', detail, 'muted'));
       button.addEventListener('click', () => { dialog.close(); run(); });
       list.append(button);
     }
     content.append(list);
-    if (window.lucide) lucide.createIcons();
   }
   function showEnterCode() {
     const { dialog, content, status } = exchangeDialog('コードで交換');
@@ -4177,7 +3090,7 @@ function mountTrade(view) {
     wrap.append(svg);
     const caption = tradeElement('figcaption', '', 'sakura-code-caption');
     const mark = tradeElement('img');
-    mark.src = 'assets/icons/icon-192.png'; mark.alt = ''; mark.width = 20; mark.height = 20;
+    mark.src = 'assets/icons/sakura-photo.svg?v=1'; mark.alt = ''; mark.width = 20; mark.height = 20;
     const captionText = tradeElement('span');
     caption.append(mark, captionText);
     wrap.append(caption);
@@ -4211,7 +3124,7 @@ function mountTrade(view) {
     const close = tradeDialogClose(dialog);
     const brand = tradeElement('div', '', 'trade-clip-brand');
     const icon = tradeElement('img');
-    icon.src = 'assets/icons/icon-192.png'; icon.alt = ''; icon.width = 40; icon.height = 40;
+    icon.src = 'assets/icons/sakura-photo.svg?v=1'; icon.alt = ''; icon.width = 40; icon.height = 40;
     const brandText = tradeElement('div', '', 'trade-clip-brand-text');
     brandText.append(tradeElement('strong', '櫻フォト'), tradeElement('small', 'トレード交換'));
     brand.append(icon, brandText);
@@ -4398,7 +3311,6 @@ function mountTrade(view) {
       if (!dialog.open || !active()) return;
       status.textContent = '';
       if (exchange.counterparty) content.append(tradeElement('p', '交換相手　' + exchange.counterparty));
-      mountExchangeChat(content, token, dialog, { owner: exchange.owner, peerKnown: exchange.counterparty_id != null });
       if (exchange.completed_at) {
         exchangeCards(content, exchange);
         status.textContent = '交換済みです。';
@@ -4596,21 +3508,6 @@ function mountTrade(view) {
     button.replaceChildren(document.createTextNode('評価済み'));
     button.setAttribute('aria-label', 'このトレードは評価済みです');
   }
-  async function sendExchangeThanks(exchange, text) {
-    if (!threadCache.loaded) await loadThreads();
-    const result = await post(tradeApi, { action: 'thread_exchange', exchange: exchange.token });
-    const known = threadCache.threads.findIndex(thread => thread.id === result.thread.id);
-    if (known >= 0) threadCache.threads[known] = result.thread;
-    else threadCache.threads.unshift(result.thread);
-    threadCache.myKey = result.my_key || threadCache.myKey;
-    try {
-      await sendThreadText(result.thread, text);
-      return true;
-    } catch (error) {
-      error.tradeThread = result.thread;
-      throw error;
-    }
-  }
   function openExchangeReview(exchange, reviewButton) {
     const { dialog, content, status } = exchangeDialog('トレードを評価');
     dialog.classList.add('trade-review-dialog');
@@ -4622,7 +3519,6 @@ function mountTrade(view) {
     let rating = 0;
     let saved = false;
     const choices = [];
-    let thankPresets = null;
     const chosen = tradeElement('p', '星を選んでください。', 'muted trade-hint');
     chosen.setAttribute('aria-live', 'polite');
     descriptions.forEach((description, index) => {
@@ -4631,7 +3527,7 @@ function mountTrade(view) {
       choice.type = 'button';
       choice.setAttribute('aria-label', `${value}つ星、${description}`);
       choice.setAttribute('aria-pressed', 'false');
-      choice.append(tradeElement('span', '★', 'trade-review-star'));
+      choice.append(photoIcons.create('star'));
       choice.append(tradeElement('span', `${value} / 5`, 'trade-review-rating'));
       choice.addEventListener('click', () => {
         if (saved) return;
@@ -4642,39 +3538,18 @@ function mountTrade(view) {
           item.classList.toggle('is-filled', i < value);
         });
         chosen.textContent = `選択中：${value} / 5　${description}`;
-        thankPresets?.classList.toggle('hidden', value < 3);
       });
       choices.push(choice);
       starGroup.append(choice);
     });
     content.append(intro, starGroup, chosen);
-    let thanks = null;
-    if (canChat && Number(exchange.counterparty_id) > 0) {
-      const hint = tradeElement('small', '相手との会話にだけ送信されます。公開評価には表示されません。', 'field-hint');
-      thanks = tradeElement('textarea');
-      thanks.rows = 3;
-      thanks.maxLength = 300;
-      thanks.placeholder = '例：丁寧に対応していただき、ありがとうございました！';
-      thanks.setAttribute('aria-label', '相手に送るありがとうメッセージ（任意）');
-      const label = tradeElement('label', 'ありがとうメッセージ（任意）', 'field-label');
-      label.append(thanks, hint);
-      content.append(label);
-      thankPresets = tradeElement('div', '', 'trade-review-presets hidden');
-      thankPresets.setAttribute('role', 'group');
-      thankPresets.setAttribute('aria-label', 'ありがとうの定型文');
-      for (const text of ['交換ありがとうございました！', '丁寧な対応をありがとうございました。', 'また機会があればよろしくお願いします！']) {
-        const preset = tradeButton(text, () => { thanks.value = text; thanks.focus(); }, 'btn');
-        thankPresets.append(preset);
-      }
-      content.append(thankPresets);
-    }
     const submit = tradeButton('評価を送る', async () => {
       if (!rating) {
         status.textContent = '星を1〜5つから選んでください。';
         return;
       }
       submit.disabled = true;
-      status.textContent = saved ? 'ありがとうメッセージを送っています…' : '評価を保存しています…';
+      status.textContent = '評価を保存しています…';
       if (!saved) {
         try {
           await post(tradeApi, { action: 'review_submit', exchange: exchange.token, rating });
@@ -4687,38 +3562,11 @@ function mountTrade(view) {
           return;
         }
       }
-      const message = thanks?.value.trim() || '';
-      if (message) {
-        try {
-          await sendExchangeThanks(exchange, message);
-          toast('評価とありがとうメッセージを送りました', 'success');
-          dialog.close();
-        } catch (error) {
-          status.textContent = '評価は保存しましたが、ありがとうメッセージの送信結果を確認できませんでした。会話を開き、送信済みか確認してください。';
-          submit.disabled = true;
-          submit.textContent = '評価済み';
-          content.append(tradeButton('閉じる', () => dialog.close(), 'btn'));
-          if (error?.tradeThread) {
-            content.append(tradeButton('会話を開いて確認', () => {
-              const thread = error.tradeThread;
-              dialog.close();
-              openThread(thread, { draft: message });
-            }, 'btn', 'message-circle'));
-          } else {
-            content.append(tradeButton('メッセージ一覧を開く', () => {
-              dialog.close();
-              view.navigate('messages');
-            }, 'btn', 'message-circle'));
-          }
-        }
-      } else {
         toast('評価を送りました。ありがとうございます', 'success');
         dialog.close();
-      }
     }, 'btn primary trade-review-submit', 'send');
     content.append(submit);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
-    if (window.lucide) lucide.createIcons();
   }
   async function openExchangeMemo(exchange, button) {
     const { dialog, content, status } = exchangeDialog('交換の振り返り');
@@ -4805,7 +3653,7 @@ function mountTrade(view) {
 
   /* 郵送の進み具合。「発送済み」「到着」は状態を示す切り替え（押すと記録・もう一度で取り消し）。
      確定した予定（自分の予定、または合意した共有の提案）では、記録のたびに自分の分だけ所持と募集へ反映する。
-     メッセージでつながっている相手なら、記録と同時に知らせられる */
+  */
   function planProgress(plan, reopen) {
     const wrap = tradeElement('div');
     const row = tradeElement('div', '', 'trade-plan-progress');
@@ -4834,7 +3682,6 @@ function mountTrade(view) {
       } catch (err) { toast(tradeError(err)); }
     }
     function recordProgress(step) {
-      const linked = threadWithUser(plan.partner_user_id);
       const { dialog, content, status } = exchangeDialog(step === 'shipped' ? '発送を記録' : '到着を記録');
       const reflects = !plan.shared || plan.agreed;
       content.append(tradeElement('p', step === 'shipped'
@@ -4849,14 +3696,6 @@ function mountTrade(view) {
         field.append(tracking);
         content.append(field);
       }
-      let notify = null;
-      if (linked) {
-        const check = tradeElement('label', '', 'check-round');
-        notify = tradeElement('input');
-        notify.type = 'checkbox'; notify.checked = true;
-        check.append(notify, document.createTextNode(`${linked.peer_alias.replace(/さん$/, '')}さんにメッセージで知らせる`));
-        content.append(check);
-      }
       const submit = tradeButton('記録する', async () => {
         submit.disabled = true;
         status.textContent = '';
@@ -4865,18 +3704,12 @@ function mountTrade(view) {
           // 共有の予定で合意済みなら、発送の記録のときに渡す写真の画像も預けておく
           if (step === 'shipped' && plan.shared && plan.agreed) await depositPlanImages(plan, status);
           const result = await post(tradeApi, { action: 'plan_progress', id: plan.id, step, tracking: number });
-          let told = false;
-          if (notify?.checked) {
-            told = await sendThreadText(linked, encodeRich(step === 'shipped' ? { t: 'ship', tracking: number } : { t: 'recv' })).then(() => true, () => false);
-          }
-          if (result.done && plan.shared) notifyPlan(result.plan, 'done');
           dialog.close();
           if (result.applied || result.done) await loadTrade();
           reopen();
           toast(result.done ? '交換予定を完了にしました。所持に反映済みです'
             : result.applied ? (step === 'shipped' ? '発送を記録し、渡す写真を所持から外しました' : '到着を記録し、受け取る写真を所持に追加しました')
-            : told ? '記録して相手に知らせました'
-            : notify?.checked ? '記録しました（メッセージは送れませんでした）' : '記録しました', 'success');
+            : '記録しました', 'success');
         } catch (err) {
           status.textContent = err.data?.error === 'invalid_tracking' ? '追跡番号は数字・英字・ハイフンで入力してください。' : tradeError(err);
           submit.disabled = false;
@@ -4921,19 +3754,6 @@ function mountTrade(view) {
           if (loaded) toast('交換予定を完了にしました', 'success');
         } catch (err) { toast(tradeError(err)); button.disabled = false; }
       }, 'btn', 'check'));
-      // メッセージでつながっている相手なら、この予定をふたりの予定にできる
-      const linked = threadWithUser(plan.partner_user_id);
-      if (linked) actions.append(tradeButton('相手と共有', async event => {
-        const button = event.currentTarget;
-        if (!await confirmDialog(peerName(linked) + 'さんと共有しますか？相手もこの予定を見て編集でき、受け渡し完了をふたりで押すと所持枚数と画像の受け渡しが確定します。', { okLabel: '共有する', danger: false })) return;
-        button.disabled = true;
-        try {
-          const { plan: shared } = await post(tradeApi, { action: 'plan_share', id: plan.id, thread: linked.id });
-          await sendThreadText(linked, encodeRich({ t: 'splan', id: shared.id, ev: 'new' })).catch(() => {});
-          toast('相手と共有しました', 'success');
-          reopen();
-        } catch (err) { toast(tradeError(err)); button.disabled = false; }
-      }, 'btn', 'send'));
       actions.append(tradeButton('取り消す', async event => {
         const button = event.currentTarget;
         if (!await confirmDialog('この交換予定を取り消しますか？確定していた枚数は募集の残りに戻ります。', { okLabel: '取り消す' })) return;
@@ -4972,7 +3792,6 @@ function mountTrade(view) {
       const edit = tradeButton('編集', () => {
         dialog.close();
         openPlanEditor(plan, saved => {
-          if (saved.plan) notifyPlan(saved.plan, 'edit');
           reopen();
         });
       }, 'btn', 'sliders-horizontal');
@@ -4984,7 +3803,6 @@ function mountTrade(view) {
         button.disabled = true;
         try {
           await post(tradeApi, { action: 'plan_cancel', id: plan.id });
-          notifyPlan(plan, 'cancel');
           await loadTrade();
           reopen();
           toast(plan.agreed ? '交換予定を取り消しました' : '提案を取り消しました', 'success');
@@ -5031,17 +3849,11 @@ function mountTrade(view) {
     section.append(sub);
   }
 
-  /* メニューを今の状況に合わせる: 交換予定には件数を出す（未読のメッセージは下のタブのバッジで知らせる） */
   async function refreshPanelContext() {
     const qr = $('#trade-panel-qr');
     if (!qr) return;
     // 募集があるうちは「交換」、無いうちは「募集を作る」を赤で目立たせる
     $('#trade-panel-tiles').classList.toggle('has-listing', Boolean(board.own));
-    const unread = unreadThreads();
-    renderedUnread = unread;
-    if (threadCache.loaded) setTradeUnread(unread);
-    // 会話の一覧は下のタブ「メッセージ」が担うので、メニューの「メッセージ」リンクは出さない
-    $('#trade-messages')?.classList.add('hidden');
     if (!state.user || sharedView) return;
     try {
       const { plans } = await api(tradeApi + '?action=plans', { signal });
@@ -5069,7 +3881,6 @@ function mountTrade(view) {
       if (!dialog.open || !active()) return;
       status.textContent = plans.length ? '' : '交換予定はまだありません。事前に登録しておくと、QRコードは相手を選ぶだけで表示できます。';
       for (const plan of plans) list.append(planCard(plan, dialog));
-      if (window.lucide) lucide.createIcons();
     } catch (error) {
       status.textContent = tradeError(error);
       list.append(tradeButton('再試行', () => { dialog.close(); showTradePlans(); }, 'btn', 'refresh-cw'));
@@ -5077,8 +3888,7 @@ function mountTrade(view) {
   }
 
   function openPlanEditor(plan, onSaved, { quick = false, manual = false, prefill = null } = {}) {
-    const { dialog, content, status, close } = exchangeDialog(manual ? '手動で反映' : quick ? '写真を選んで交換' : plan ? '交換予定を編集' : prefill?.thread ? '交換を提案する' : '交換予定を作る');
-    // prefill: メッセージの相手から作るときの初期値（相手の名前・連絡先・一致した写真）。保存までは新規扱い
+    const { dialog, content, status, close } = exchangeDialog(manual ? '手動で反映' : quick ? '写真を選んで交換' : plan ? '交換予定を編集' : '交換予定を作る');
     const seed = plan || prefill;
     // 共有の予定は相手にも反映される。相手側からは相手の名前・連絡先は変えない（作った人の手元の呼び名）
     const sharedPeer = plan?.shared && !plan.mine;
@@ -5138,16 +3948,6 @@ function mountTrade(view) {
     shareWrap.append(shareImages, document.createTextNode('渡す写真の画像も相手に渡す'));
     if (!manual) content.append(shareWrap);
     else shareImages.checked = false;
-    // メッセージの相手と作る予定は、相手と共有するかを選べる（共有すると相手も見て編集でき、受け渡し完了をふたりで確かめる）
-    const sharePlan = tradeElement('input');
-    sharePlan.type = 'checkbox';
-    sharePlan.checked = true;
-    if (!plan && prefill?.thread) {
-      const sharePlanWrap = tradeElement('label', '', 'check-round');
-      sharePlanWrap.append(sharePlan, document.createTextNode('この提案を相手と共有する'));
-      content.append(sharePlanWrap, tradeElement('p', '共有すると、相手も内容を見て編集でき、ふたりとも合意した時点で交換予定として確定します。共有しなければ、あなたの手元だけの予定になります。', 'muted trade-hint'));
-    }
-
     /* 他の交換予定で確定済みの枚数は予約済み。残りだけを選べるようにして、二重の予定を作らせない */
     const reserved = new Map();
     const availableOf = card => Math.max(0,
@@ -5181,14 +3981,14 @@ function mountTrade(view) {
         amount.value = String(card.quantity);
         amount.setAttribute('aria-label', photoLabel(card) + 'の枚数');
         const stepper = tradeElement('span', '', 'trade-settle-stepper');
-        const minus = tradeButton('−', () => step(-1));
-        const plus = tradeButton('＋', () => step(1));
-        const remove = tradeButton('×', () => {
+        const minus = tradeButton('', () => step(-1), 'btn', 'minus');
+        const plus = tradeButton('', () => step(1), 'btn', 'plus');
+        const remove = tradeButton('', () => {
           selected[side].delete(Number(card.catalog_id));
           renderSelected(side);
           renderCandidates(side);
           savePlanDraft();
-        }, 'trade-picked-remove');
+        }, 'trade-picked-remove', 'x');
         remove.setAttribute('aria-label', photoLabel(card) + 'を外す');
         const syncButtons = () => {
           minus.disabled = card.quantity <= 1;
@@ -5252,9 +4052,8 @@ function mountTrade(view) {
         const isSelected = selected[side].has(id);
         button.setAttribute('aria-pressed', String(isSelected));
         const fullyReserved = side === 'give' && card.quantity < 1;
-        button.textContent = side === 'give'
-          ? (fullyReserved ? '予約済' : card.quantity + '枚' + (isSelected ? ' ✓' : ''))
-          : (isSelected ? '✓' : '＋');
+        if (side === 'give') button.textContent = fullyReserved ? '予約済' : card.quantity + '枚';
+        if (isSelected || side === 'want') button.append(photoIcons.create(isSelected ? 'check' : 'plus'));
         button.disabled = fullyReserved;
         button.setAttribute('aria-label', photoLabel(card) + (side === 'give'
           ? (fullyReserved ? ' 他の交換予定で予約済み' : ' 譲れる' + card.quantity + '枚'
@@ -5298,7 +4097,7 @@ function mountTrade(view) {
             list.append(tradePhotoTable(tradePhotoGroups(cards), '譲る写真', (cell, card) => {
               const id = Number(card.catalog_id);
               const owned = stock.has(id);
-              const button = tradeButton(owned ? '選択' : '＋登録', async () => {
+              const button = tradeButton(owned ? '選択' : '登録', async () => {
                 if (saving) return;
                 const previous = selected.give.get(id)?.quantity || 0;
                 if (selected.want.has(id) || (!previous && selected.give.size >= 30)) {
@@ -5329,7 +4128,7 @@ function mountTrade(view) {
                 savePlanDraft();
                 picker.dialog.close();
                 status.textContent = photoLabel(card) + 'を譲る写真に追加しました。';
-              }, 'trade-matrix-choice');
+              }, 'trade-matrix-choice', owned ? null : 'plus');
               button.setAttribute('aria-label', photoLabel(card) + (owned ? 'を選択' : 'を所持に登録して選択'));
               cell.append(button);
             }));
@@ -5468,12 +4267,11 @@ function mountTrade(view) {
       renderCandidates('give');
       if (!status.textContent) status.textContent = '他の交換予定で確定している枚数は、予約済みとして除いています。';
     }).catch(() => {});
-    const save = tradeButton(manual ? '所持に反映する' : quick ? 'QRコードで交換する' : plan ? '交換予定を更新' : prefill?.thread ? '提案を送る' : '交換予定を登録', async () => {
+    const save = tradeButton(manual ? '所持に反映する' : quick ? 'QRコードで交換する' : plan ? '交換予定を更新' : '交換予定を登録', async () => {
       const body = {
         action: 'plan_save',
         id: plan?.id || '',
         ...(plan?.shared ? { revision: plan.revision } : {}),
-        ...(!plan && prefill?.thread && sharePlan.checked ? { thread: prefill.thread } : {}),
         partner_user_id: plan?.partner_user_id || prefill?.partner_user_id || null,
         partner_name: fields.partner_name.value.trim(),
         partner_contact: fields.partner_contact.value.trim(),
@@ -5512,7 +4310,7 @@ function mountTrade(view) {
           ...body, id: saved.id, status: 'planned', plan: saved.plan || null,
           give: [...selected.give.values()], want: [...selected.want.values()],
         });
-        if (!manual) toast(quick ? 'QRコードを準備します' : plan ? '交換予定を更新しました' : body.thread ? '提案を送りました。相手の合意を待っています' : '交換予定を登録しました', 'success');
+        if (!manual) toast(quick ? 'QRコードを準備します' : plan ? '交換予定を更新しました' : '交換予定を登録しました', 'success');
       } catch (error) {
         status.textContent = tradeError(error);
       } finally {
@@ -5563,9 +4361,10 @@ function mountTrade(view) {
     });
   }
 
-  function openTradeReport(listing) {
+  function openTradeReport(listing, comment) {
+    const target = comment ? '公開コメント' : '募集';
     const dialog = tradeElement('dialog', '', 'surface-panel trade-copy-dialog');
-    dialog.setAttribute('aria-label', '募集を通報する');
+    dialog.setAttribute('aria-label', target + 'を通報する');
     const form = tradeElement('form', '', 'trade-fields');
     const reason = tradeElement('textarea');
     reason.maxLength = 600;
@@ -5581,7 +4380,8 @@ function mountTrade(view) {
     const submit = tradeElement('button', '管理者に送る', 'btn primary');
     submit.type = 'submit';
     const close = tradeDialogClose(dialog);
-    form.append(tradeElement('h2', '募集を通報'), tradeElement('p', listing.alias + 'の募集', 'muted'),
+    form.append(tradeElement('h2', target + 'を通報'),
+      tradeElement('p', comment ? comment.author + 'のコメント本文と通報理由を管理者に送ります。' : listing.alias + 'の募集', 'muted'),
       field, status, submit);
     dialog.append(form, close);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
@@ -5591,9 +4391,10 @@ function mountTrade(view) {
       if (submit.disabled) return;
       submit.disabled = close.disabled = true;
       try {
-        const result = await post(tradeApi, { action: 'report', token: listing.token, reason: reason.value.trim() });
+        const result = await post(tradeApi, { token: listing.token, reason: reason.value.trim(),
+          ...(comment ? { action: 'comment_report', id: comment.id } : { action: 'report' }) });
         dialog.close();
-        if (result.already_reported) toast('この募集は通報済みです');
+        if (result.already_reported) toast('この' + target + 'は通報済みです');
         else if (result.mail_sent) toast('管理者に通報しました', 'success');
         else toast('通報を保存しました。メール通知はあとで再試行します。');
       } catch (error) {
@@ -5651,8 +4452,8 @@ function mountTrade(view) {
           amount.value = Math.max(0, Math.min(card.quantity, (amount.valueAsNumber || 0) + delta));
           syncButtons();
         };
-        const minus = tradeButton('−', () => step(-1));
-        const plus = tradeButton('＋', () => step(1));
+        const minus = tradeButton('', () => step(-1), 'btn', 'minus');
+        const plus = tradeButton('', () => step(1), 'btn', 'plus');
         minus.setAttribute('aria-label', photoLabel(card) + 'を1枚減らす');
         plus.setAttribute('aria-label', photoLabel(card) + 'を1枚増やす');
         const syncButtons = () => {
@@ -5746,7 +4547,7 @@ function mountTrade(view) {
 
   /* 主な操作は見出しの下に並べる（本文に重ならない） */
   const tradePanel = $('#trade-panel');
-  const panelAvailable = Boolean(state.user) && !sharedView && !messagesMode;
+  const panelAvailable = Boolean(state.user) && !sharedView;
   function setTradePanelHidden(hidden) {
     if (panelAvailable) tradePanel.classList.toggle('hidden', hidden || detailView);
   }
@@ -5903,7 +4704,11 @@ function mountTrade(view) {
   for (const id of ['edit-mail', 'edit-live-mode']) $('#' + id).addEventListener('change', () => { updateLiveFields(); saveTradeDraft(); });
   $('#edit-terms').addEventListener('change', saveTradeDraft);
   $('#edit-share-images').addEventListener('change', saveTradeDraft);
-  $('#edit-accept-messages').addEventListener('change', saveTradeDraft);
+  function updateCommentSetting() {
+    $('#edit-accept-comments').disabled = $('#edit-visibility').value !== 'public';
+  }
+  $('#edit-visibility').addEventListener('change', updateCommentSetting);
+  $('#edit-accept-comments').addEventListener('change', saveTradeDraft);
   $('#edit-listing-images').addEventListener('change', saveTradeDraft);
   $('#edit-add-date').addEventListener('click', () => { if ($$('#edit-extra-dates input').length < 29) addTradeDate('', true); });
   $('#trade-editor').addEventListener('input', event => {
@@ -5950,7 +4755,7 @@ function mountTrade(view) {
     body.dates = selectedDates();
     body.terms = selectedTerms();
     body.share_images = $('#edit-share-images').checked;
-    body.accept_messages = $('#edit-accept-messages').checked;
+    body.accept_comments = $('#edit-accept-comments').checked;
     if (!body.modes.length) { showTradeFormError('渡し方を選択してください。'); return; }
     $('#trade-form-error').textContent = '';
     submit.disabled = $('#trade-cancel').disabled = true;
@@ -6013,23 +4818,10 @@ function mountTrade(view) {
       }
       chooseExchangeMethod();
     });
-    // 届いたメッセージに気づけるよう、画面を開いている間はときどき未読を確かめる
-    const watchThreads = async () => {
-      if (!active()) return;
-      if (!document.hidden && state.user && canChat ) {
-        await loadThreads();
-        const unread = unreadThreads();
-        if (unread > renderedUnread) toast('新しいメッセージが届きました');
-        if (unread !== renderedUnread) { refreshPanelContext(); renderOwnTrade(); renderTradeBoard(); }
-      }
-      setTimeout(watchThreads, pollDelay(90000));
-    };
-    setTimeout(watchThreads, pollDelay(90000));
   }
   // 櫻コードを読み取って開いたとき: まず交換カードを出す（ログイン前でも中身が見える）
   if (tradeParams.has('exchange') && /^[a-f0-9]{32}$/.test(tradeParams.get('exchange'))) {
     const token = tradeParams.get('exchange');
-    // メッセージの「交換内容を開く」からは交換画面を直接開く（読み取った人向けの交換カードは出さない）
     if (tradeParams.get('open') === '1' && state.user) openExchange(token, () => history.replaceState(history.state, '', 'trade'));
     else showExchangeClip(token);
   }
@@ -6054,7 +4846,6 @@ function mountTrade(view) {
     showTradeMessage('ログインすると、募集の一覧や交換の記録を見られます。');
     return;
   }
-  if (messagesMode) return mountMessagesPage();
   return loadTrade().then(async loaded => {
     // 会場で読み取りを開いたときに困らないよう、表示が落ち着いてから読み取り部品を端末に入れておく
     if (active() && state.user) warmJsQr();

@@ -26,13 +26,11 @@
   align-content: center;
   justify-content: center;
   text-align: center;
-  border-radius: 14px;
+  border-radius: var(--radius-container);
 }
 #home-stats .collection-stat small:first-child { margin-bottom: 4px; }
-#home-stats .collection-stat[aria-pressed="true"] strong::before { content: "✓ "; font-size: .72em; }
+#home-stats .collection-stat[aria-pressed="true"] strong::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: .25em; vertical-align: middle; background: currentColor; mask: var(--check-icon) center / contain no-repeat; font-size: .72em; }
 #home-view-toggle button { min-height: 44px; }
-#home-table .hg-pose.none { outline: 1px dashed var(--color-border); outline-offset: -1px; }
-#home-table .hg-pose.none:focus-visible { outline: 2px solid var(--color-accent); }
 
 /* 特殊ポーズで横スクロールする場合にも衣装名を残す。 */
 #matrix-result .pose-matrix th:first-child {
@@ -79,7 +77,7 @@
   touch-action: manipulation;
   cursor: pointer;
 }
-.layout-choice button { border-radius: 16px; padding-block: 12px; }
+.layout-choice button { border-radius: var(--radius-container); padding-block: 12px; }
 .layout-choice svg { width: 24px; height: 24px; color: var(--color-text-accent); }
 .layout-choice small { font-size: 12px; font-weight: 500; }
 .layout-choice button[aria-pressed=true], #trade-shortcuts button[aria-pressed=true] {
@@ -88,23 +86,13 @@
   background: var(--color-accent-soft);
   box-shadow: inset 0 0 0 1px var(--color-accent);
 }
-.layout-choice button[aria-pressed=true] small::before { content: "✓ "; }
+.layout-choice button[aria-pressed=true] small::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: .25em; vertical-align: middle; background: currentColor; mask: var(--check-icon) center / contain no-repeat; }
 :is(.layout-choice, #trade-shortcuts) button:active { opacity: .7; }
-#photo-guide[data-scene="collection"] .guide-art svg { height: clamp(70px, 13dvh, 105px); }
-#photo-guide[data-scene="collection"] #guide-copy { text-align: center; }
-#photo-guide .guide-nav button, #guide-close, #trade-filter-panel .btn { min-height: 44px; }
-@media (max-height: 660px) {
-  #photo-guide[data-scene="collection"] .guide-art { display: none; }
-}
-#trade-filter-panel { scroll-padding-bottom: 76px; }
-#trade-filter-panel .trade-filter-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  background: var(--color-background-popover);
-  border-top: 1px solid var(--color-border);
-  padding-block: 10px;
-}
+#trade-filter-panel .btn { min-height: 44px; }
+#photo-guide .layout-choice { margin: 0; }
+#photo-guide .layout-choice button { background: var(--paper); color: var(--ink); border-color: var(--photo-line); }
+#photo-guide .layout-choice svg { color: var(--berry); }
+#photo-guide .layout-choice button[aria-pressed=true] { color: var(--berry); background: var(--tint); border-color: var(--berry); box-shadow: inset 0 0 0 1px var(--berry); }
 #trade-filter-panel #trade-filter-close { min-width: 44px; min-height: 44px; }
 #trade-shortcuts { margin-block: 0; }
 #trade-panel-tiles:not(.has-listing) #trade-compose svg { stroke: var(--color-on-accent); }
@@ -127,13 +115,8 @@
   background: var(--color-accent-soft);
   border-color: var(--color-accent);
 }
-#trade-match-toggle[aria-pressed=true]::before { content: "✓ "; }
+#trade-match-toggle[aria-pressed=true]::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: .25em; vertical-align: middle; background: currentColor; mask: var(--check-icon) center / contain no-repeat; }
 .trade-board-heading:has(#trade-match-toggle:not([hidden])) { flex-wrap: wrap; gap: 6px; align-items: center; }
 @media (max-width: 375px) {
-  #home-filters:not([open]) > summary { padding-inline: 10px; }
-  #home-active-filters:not(.hidden) {
-    width: 8px; height: 8px; overflow: hidden; padding: 0;
-    font-size: 0; background: var(--color-accent);
-  }
   #home-stats .collection-stat { padding-inline: 3px; }
 }

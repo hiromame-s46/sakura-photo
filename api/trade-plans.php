@@ -7,10 +7,10 @@ declare(strict_types=1);
  * 残り枚数を差し引いて表示する。予定を取り消すと確定は解放され、
  * 予定が完了（QR 交換の成立・手動完了）すると募集側は実際に減らした分だけ減る。
  *
- * 共有の交換予定（thread_id がある予定）: メッセージの相手とふたりで持つ1件の予定。
+ * 旧版で作成した共有の交換予定（thread_id がある予定）は引き続き双方で完了できる。
  * 行は作った人（user_id）の向きで持ち、相手（partner_user_id）には譲・求を入れ替えて見せる。
  * どちらも編集でき、編集のたびに revision が進む（古い内容への上書きは plan_changed で断る）。
- * 会話の予定は「提案」として始まり、ふたりともいまの内容に合意すると交換予定として確定する。
+ * 共有の予定は「提案」として始まり、ふたりともいまの内容に合意すると交換予定として確定する。
  * その後の受け渡しは、郵送なら発送・到着の記録ごとに自分の分だけ所持へ反映し（*_applied_at）、
  * 手渡しなら、ふたりがそれぞれ「受け渡し完了」を押すと残りを反映して1つの交換として確定する
  * （trade-shared-plans.php）。
@@ -59,14 +59,13 @@ function plan_is_shared(array $row): bool {
     return ($row['thread_id'] ?? null) !== null && ($row['partner_user_id'] ?? null) !== null;
 }
 
-/** 共有の予定で、相手側から見たときの「相手」（作った人）の表示名。会話での呼び名を使う */
+/** 共有の予定で、相手側から見たときの「相手」（作った人）の表示名。旧スレッドの表示名だけを参照する */
 function plan_owner_alias(PDO $pdo, array $row): string {
     $stmt = $pdo->prepare('SELECT owner_id, guest_id, owner_alias, guest_alias FROM trade_threads WHERE id = ?');
     $stmt->execute([(int)$row['thread_id']]);
     $thread = $stmt->fetch();
     if (!$thread) return '交換相手';
-    require_once __DIR__ . '/trade-threads.php';
-    $alias = thread_peer_alias($thread, (int)$thread['owner_id'] !== (int)$row['user_id']);
+    $alias = (int)$thread['owner_id'] === (int)$row['user_id'] ? $thread['owner_alias'] : $thread['guest_alias'];
     return preg_replace('/さん$/u', '', (string)$alias) ?: '交換相手';
 }
 
@@ -308,21 +307,14 @@ function save_trade_plan(PDO $pdo, int $uid, array $body): never {
         json_out(['error' => 'invalid_trade'], 400);
     }
     $partnerUserId = filter_var($body['partner_user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    // 共有の予定: 既存なら参加者か確かめ、新しく作るなら会話の相手を予定の相手にする
+    // 共有は旧版で作成した予定だけ。新しい予定は作成者だけが管理する。
     $existing = null;
     $isOwner = true;
-    $threadId = null;
     if ($id !== '') {
         [$existing, $isOwner] = plan_for_user($pdo, $id, $uid);
         if (!plan_is_shared($existing) && !$isOwner) json_out(['error' => 'plan_unavailable'], 404);
         // 発送・到着で所持へ反映済みの分がある予定は、内容を変えられない（記録を取り消してから）
         if (plan_any_applied($existing)) json_out(['error' => 'plan_already_applied'], 409);
-    } elseif (isset($body['thread'])) {
-        require_once __DIR__ . '/trade-threads.php';
-        [$thread, $peer] = thread_access($pdo, $uid, $body['thread']);
-        if ($thread['blocked_by'] !== null) json_out(['error' => 'thread_blocked'], 403);
-        $threadId = (int)$thread['id'];
-        $partnerUserId = $peer;
     }
     if ($existing && plan_is_shared($existing)) {
         $revision = filter_var($body['revision'] ?? null, FILTER_VALIDATE_INT);
@@ -377,10 +369,10 @@ function save_trade_plan(PDO $pdo, int $uid, array $body): never {
     if ($id === '') {
         $id = bin2hex(random_bytes(16));
         $pdo->prepare('INSERT INTO trade_plans (id, user_id, partner_user_id, partner_name, partner_contact,
-            meet_date, meet_time, place, note, give, want, status, share_images, thread_id, edited_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'planned\', ?, ?, ?, ?, ?)')
+            meet_date, meet_time, place, note, give, want, status, share_images, edited_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'planned\', ?, ?, ?, ?)')
             ->execute([$id, $uid, $partnerUserId ?: null, $partnerName, $contact,
-                $date === '' ? null : $date, $time === '' ? null : $time, $place, $note, $giveJson, $wantJson, $shareImages, $threadId, $uid, $now, $now]);
+                $date === '' ? null : $date, $time === '' ? null : $time, $place, $note, $giveJson, $wantJson, $shareImages, $uid, $now, $now]);
     } else {
         $stmt = $pdo->prepare('UPDATE trade_plans SET partner_user_id = ?, partner_name = ?, partner_contact = ?,
             meet_date = ?, meet_time = ?, place = ?, note = ?, give = ?, want = ?, share_images = ?, updated_at = ?

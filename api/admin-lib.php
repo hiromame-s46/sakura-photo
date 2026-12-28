@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 // Called only after admin.php has checked the signed-in account.
 function photos_admin_setup(PDO $db): void {
-    require_once __DIR__ . '/trade-chat-report.php';
-    ensure_trade_chat_report_table($db);
+    require_once __DIR__ . '/trade-comment-report.php';
+    ensure_comment_report_table($db);
     photo_invite_only();
     admin_query("UPDATE photo_appeals SET decision='expired',reviewed_at=? WHERE decision IS NULL AND expires_at<=?",[time(),time()]);
     $id = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
@@ -95,9 +95,14 @@ function admin_apply(int $actor, array $input): void {
             $uid = admin_review_appeal($op,$input);
         } elseif (in_array($op, ['resolve', 'reopen'], true)) {
             $key = (string)($input['report'] ?? '');
-            $row = admin_query('SELECT r.reported_id, decision.operation' . admin_reports_sql() . ' WHERE r.report_key = ?', [$key])->fetch();
+            $row = admin_query('SELECT r.reported_id, r.kind, r.target, decision.operation' . admin_reports_sql() . ' WHERE r.report_key = ?', [$key])->fetch();
             if (!$row || ($row['operation'] === 'resolve') !== ($op === 'reopen')) throw new DomainException('通報の状態が変わりました。');
             $uid = $row['reported_id'];
+            // Use the immutable report target. Never accept a comment ID from the form.
+            if ($op === 'resolve' && $row['kind'] === 'comment' && ($input['remove_comment'] ?? '') === 'yes') {
+                $deleted = admin_query('DELETE FROM trade_public_comments WHERE id = ? AND user_id = ?', [$row['target'], $uid]);
+                $reason = ($deleted->rowCount() ? '【公開コメントを削除】' : '【公開コメントは削除済み】') . $reason;
+            }
         } else {
             $uid = filter_var($input['uid'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>2]]);
             if (!$uid || ($input['confirm'] ?? '') !== 'yes' || !admin_account($uid)) throw new DomainException('対象と操作を確認してください。');

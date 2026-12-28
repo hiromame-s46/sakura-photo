@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 248" width="220" height="248">
+  <title>桜並木と春の空の写真</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2=".13" y2="1">
+      <stop stop-color="#6fcce2"/><stop offset=".72" stop-color="#ffe6be"/><stop offset="1" stop-color="#ffc9af"/>
+    </linearGradient>
+    <linearGradient id="frame" x1=".16" y1=".2" x2=".4" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#ffe4db"/>
+    </linearGradient>
+    <clipPath id="image"><rect x="14" y="14" width="192" height="184" rx="12"/></clipPath>
+    <g id="cherry">
+      <path d="M0-8C-21-33-39-15-25 1C-49 1-36 34-9 18Q1 45 12 18C38 28 43 0 22-3C45-28 3-36 0-8" fill="#ffc6d5"/>
+      <circle r="9" fill="#fff8e0"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="218" height="246" rx="18" fill="url(#frame)" stroke="#ffc3bb" stroke-width="2"/>
+  <g clip-path="url(#image)">
+    <rect x="14" y="14" width="192" height="184" fill="url(#sky)"/>
+    <circle cx="135" cy="83" r="33" fill="#fff9db"/>
+    <path d="M-9 120Q66 68 144 130T247 150V212H0" fill="#96a9c4"/>
+    <path d="M0 149Q46 178 119 123T230 98V210H0" fill="#6f838e"/>
+    <path d="M0 131Q50 120 100 150T219 142V220H0" fill="#89c1b3"/>
+    <path d="M102 142Q68 159 130 169T128 213H80Q162 187 114 177T102 142" fill="#fff6d7"/>
+    <path d="M5 104Q57 54 59 9M35 58Q78 43 118 46" stroke="#845061" stroke-width="11" fill="none" stroke-linecap="round"/>
+    <path d="M0 0H143Q163 40 123 36Q110 64 76 58Q77 90 42 74Q44 115 0 109Z" fill="#ff83a2"/>
+    <use href="#cherry" transform="translate(39 29) scale(1.25)"/>
+    <use href="#cherry" transform="translate(89 22) scale(.85)"/>
+    <use href="#cherry" transform="translate(25 74) scale(.72)"/>
+    <use href="#cherry" transform="translate(62 56) scale(.56)"/>
+    <use href="#cherry" transform="translate(188 157) scale(1.55)"/>
+    <use href="#cherry" transform="translate(132 184) scale(.85)"/>
+    <path d="M72 111Q71 87 90 96Q91 109 72 111M162 95Q169 75 184 80Q181 95 162 95" fill="#ff9fbd"/>
+  </g>
+  <path d="M94 218H126" stroke="#fca2b3" stroke-linecap="round" stroke-width="6"/>
+</svg>

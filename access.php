@@ -109,9 +109,9 @@ $driveBackup = (int)($driveState['at'] ?? 0);
 
 $status = $ban ? 'restricted' : ($needsCode ? 'invite' : 'ok');
 $icons = [
-    'restricted' => '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg>',
-    'invite' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h17v4a2 2 0 0 0 0 4v4h-17v-4a2 2 0 0 0 0-4z"/><path d="M9.5 7.5v12" stroke-dasharray="2 2.5"/></svg>',
-    'ok' => '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></svg>',
+    'restricted' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10Q6 2 12 3Q18 2 17 10M12 10Q21 9 20 16Q20 22 12 21Q4 22 4 16Q3 9 12 10ZM12 15V17"/></svg>',
+    'invite' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3Q21 2 21 10V14Q21 22 12 21Q3 22 3 14V10Q3 2 12 3ZM4 7Q10 13 12 13T20 7"/></svg>',
+    'ok' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3A9 9 0 1 0 12.01 3ZM8 12L11 15L16 9"/></svg>',
 ];
 $appealLabels = ['pending'=>'確認中','accept'=>'利用制限を解除しました','reject'=>'利用制限を継続します','expired'=>'制限期間が終了しました'];
 ?>
@@ -120,11 +120,12 @@ $appealLabels = ['pending'=>'確認中','accept'=>'利用制限を解除しま�
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>利用状況 | 櫻フォト</title>
-<link rel="icon" href="assets/brand/sakuraphoto-icon-90.png">
-<link rel="stylesheet" href="assets/access.css?v=20261218-1">
+<link rel="icon" href="assets/icons/sakura-photo.svg?v=1">
+<link rel="stylesheet" href="assets/astryx-tokens.css?v=20261228-1">
+<link rel="stylesheet" href="assets/access.css?v=20261228-1">
 </head><body>
 <header class="top">
-  <span class="brand"><img src="assets/brand/sakuraphoto-icon-90.png" alt="" width="28" height="28">櫻フォト</span>
+  <span class="brand"><img src="assets/icons/sakura-photo.svg?v=1" alt="" width="28" height="28">櫻フォト</span>
   <?php if ($status === 'ok'): ?><a class="top-link" href="./">アプリに戻る</a><?php endif ?>
 </header>
 <main>
@@ -184,8 +185,8 @@ $remaining = $ban['expires_at'] ? max(1, (int)ceil(((int)$ban['expires_at'] - ti
   </ul>
   <form method="post" class="export">
     <input type="hidden" name="csrf" value="<?=h($csrf)?>"><input type="hidden" name="op" value="export">
-    <button class="<?=$ban ? 'primary' : 'secondary'?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>所持情報を書き出す（CSV）</button>
-    <p class="hint">メンバー・衣装・ポーズ・枚数・取得日を、アプリの「CSVから復元」でそのまま読み込める形式で保存します。画像やメッセージは含みません。</p>
+    <button class="<?=$ban ? 'primary' : 'secondary'?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3V15M7 11Q11 16 12 16T17 11M3 15Q2 22 9 21H15Q22 22 21 15"/></svg>所持情報を書き出す（CSV）</button>
+    <p class="hint">メンバー・衣装・ポーズ・枚数・取得日を、アプリの「CSVから復元」でそのまま読み込める形式で保存します。画像や公開コメントは含みません。</p>
   </form>
 </section>
 
