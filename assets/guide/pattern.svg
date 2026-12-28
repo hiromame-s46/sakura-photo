@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="202" height="160" viewBox="0 0 202 160" fill="none" stroke="#ca527b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
+  <g id="print" transform="translate(14 9) rotate(-14 13 16)"><rect width="26" height="32" rx="7"/><path d="M2 21Q9 12 13 17T25 15M9 27H17"/><circle cx="17" cy="8" r="2"/></g>
+  <path id="petal" d="M84 62C84 50 92 44 100 44L99 49L104 50C103 58 93 64 84 62Z"/>
+  <path id="glint" d="M133 11Q134 20 142 21Q134 22 133 31Q132 22 124 21Q132 20 133 11Z"/>
+  <use href="#print" transform="translate(149 71) rotate(31 27 30)"/>
+  <use href="#glint" transform="translate(-98 88)"/>
+  <use href="#petal" transform="translate(43 39) rotate(39 40 20)"/>
+</svg>

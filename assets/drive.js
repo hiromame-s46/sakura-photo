@@ -174,13 +174,13 @@ function showPhotoDrivePrompt(required = false) {
     driveDialog.setAttribute('tabindex', '-1');
     driveDialog.setAttribute('aria-labelledby', 'drive-title');
     driveDialog.innerHTML = `
-      <button type="button" class="dialog-close-x" id="drive-close-x" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button type="button" class="dialog-close-x" id="drive-close-x" aria-label="閉じる">${photoIcons.markup('x')}</button>
       <h2 id="drive-title">Google Driveに接続</h2>
       <p id="drive-explanation"></p>
       <p id="drive-message" class="muted" role="status"></p>
       <div class="drive-popup-actions">
         <button type="button" class="btn primary" id="drive-connect" title="Google Driveに接続する" disabled>
-          <span class="drive-connect-icon"><img src="assets/brand/google-drive.png" alt="" width="20" height="20" decoding="async"></span>
+          <span class="drive-connect-icon">${photoIcons.markup('folder-cloud')}</span>
           Google Driveに接続する
         </button>
         <button type="button" class="btn" id="drive-skip">あとで</button>

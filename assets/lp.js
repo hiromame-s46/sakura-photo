@@ -70,7 +70,7 @@ function closeLoginModal() {
   const modal = $('#login-modal');
   if (modal.open) modal.close();
 }
-function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+function refreshIcons() { photoIcons.refresh(); }
 function nextDestination() { return photoEntryHref(takePvNext() || 'home'); }
 refreshIcons();
 window.addEventListener('load', refreshIcons);

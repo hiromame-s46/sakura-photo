@@ -301,7 +301,7 @@ function mountHome(view) {
     const poses = g.personalOnly ? Object.keys(g.poses) : [...new Set([...POSES, ...Object.keys(g.poses)])];
     return poses.map(p => {
       const e = g.poses[p];
-      if (!e) return `<button type="button" class="hg-pose none" data-add-member="${esc(g.member)}" data-add-kind="${esc(g.kind)}" data-add-pose="${esc(p)}" aria-label="${esc(`${g.member}『${g.kind}』の${p}を追加`)}"><span>${esc(p)}</span><b>＋</b></button>`;
+      if (!e) return `<button type="button" class="hg-pose none" data-add-member="${esc(g.member)}" data-add-kind="${esc(g.kind)}" data-add-pose="${esc(p)}" aria-label="${esc(`${g.member}『${g.kind}』の${p}を追加`)}"><span>${esc(p)}</span><b>${photoIcons.markup('plus')}</b></button>`;
       const ref = imageRef(e.holding);
       const body = canReadImage(ref)
         ? `<span class="pose-photo" aria-hidden="true"><span class="pose-thumbnail" data-ref="${esc(ref)}"></span>${e.qty > 1 ? `<span class="pose-count-badge">×${e.qty}</span>` : ''}</span>`
@@ -540,7 +540,7 @@ function mountHome(view) {
       item.innerHTML = `<a class="collection-directory-link" href="${esc(browseHref(browse, row.title))}">
         <span class="hg-thumb" aria-hidden="true"><span class="ph ph-initial">${esc(directoryInitial(row.title))}</span></span>
         <span class="collection-directory-name"><strong>${esc(row.title)}</strong><small>${row.sets} ${browse === 'member' ? '種類' : '人'} · ${row.total} 枚</small></span>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        ${photoIcons.markup('chevron-right')}
       </a>`;
       directory.append(item);
       if (row.thumbId) loadThumb(row.thumbId, item.querySelector('.hg-thumb'));

@@ -12,15 +12,6 @@
 
 The token values in `assets/astryx-tokens.css` have been adapted for this project.
 
-## Lucide icons
-
-- File: `assets/lucide-subset.js`
-- Copyright: portions held by Cole Bemis (Feather, MIT) and the Lucide Contributors
-- License: ISC
-- License text: `licenses/ISC-lucide.txt`
-
-Only the icons used by the UI are bundled, generated from the upstream package.
-
 ## Zen Maru Gothic
 
 - File: `assets/fonts/zen-maru-gothic-900-subset.woff2`

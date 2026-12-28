@@ -27,35 +27,11 @@ function mountSettings(view) {
     } catch (err) { toast(friendlyError(err), 'error'); }
     finally { renderOfflineSetting(); button.disabled = false; }
   });
-  /* メッセージの通知（トレードの相談に返事が来たら知らせる） */
-  async function renderPushSetting() {
-    const value = await pushState().catch(() => 'unsupported');
-    const note = $('#st-push-note');
-    $('#st-push-state').textContent = { on: 'オン', off: 'オフ', denied: '未許可', install: 'ホーム画面から', unsupported: '非対応' }[value];
-    $('#st-push').setAttribute('aria-pressed', String(value === 'on'));
-    const hint = value === 'install' ? pushErrorText({ code: 'push_install' })
-      : value === 'denied' ? pushErrorText({ code: 'push_denied' })
-      : value === 'on' ? 'トレードの相談にメッセージが届くと、この端末に通知します。通知に本文は表示されません。' : '';
-    note.textContent = hint;
-    note.classList.toggle('hidden', !hint);
-  }
-  $('#st-push').addEventListener('click', async event => {
-    const button = event.currentTarget;
-    const value = await pushState().catch(() => 'unsupported');
-    if (value === 'install' || value === 'denied' || value === 'unsupported') { renderPushSetting(); toast(pushErrorText({ code: 'push_' + (value === 'denied' ? 'denied' : value) })); return; }
-    button.disabled = true;
-    try {
-      if (value === 'on') { await disablePush(); toast('通知をオフにしました', 'success'); }
-      else { await enablePush(); toast('通知をオンにしました', 'success'); }
-    } catch (err) { toast(pushErrorText(err), 'error'); }
-    finally { button.disabled = false; renderPushSetting(); }
-  });
-  renderPushSetting();
   if (state.user?.photos_admin === true) {
     const admin = document.createElement('a');
     admin.href = 'admin.php';
     admin.className = 'st-row st-tap';
-    admin.innerHTML = '<span class="st-row-label">管理画面</span><i data-lucide="chevron-right"></i>';
+    admin.innerHTML = '<span class="st-row-label">管理画面</span><i data-photo-icon="chevron-right"></i>';
     $('#st-logout').before(admin);
     refreshPhotoIcons();
   }

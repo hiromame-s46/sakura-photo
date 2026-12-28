@@ -126,9 +126,9 @@
     sheet.innerHTML = `
       <header class="venue-head">
         <div><h2 id="venue-title">会場モード</h2><p class="venue-status" role="status"></p></div>
-        <button class="dialog-close-x venue-close" type="button" aria-label="閉じる"><i data-lucide="x"></i></button>
+        <button class="dialog-close-x venue-close" type="button" aria-label="閉じる"><i data-photo-icon="x"></i></button>
       </header>
-      <div class="venue-search"><i data-lucide="search" aria-hidden="true"></i>
+      <div class="venue-search"><i data-photo-icon="search" aria-hidden="true"></i>
         <input type="search" placeholder="メンバー・衣装・ポーズで探す" autocomplete="off" enterkeyhint="search" aria-label="手元の記録を検索"></div>
       <div class="venue-tabs" role="tablist">
         <button class="venue-tab" role="tab" data-tab="give" type="button">譲れる <b>0</b></button>
@@ -141,7 +141,7 @@
         <button class="btn" data-copy="want" type="button">求を投稿文でコピー</button>
       </footer>`;
     document.body.append(sheet);
-    window.lucide?.createIcons?.();
+    photoIcons.refresh();
     sheet.querySelector('.venue-close').addEventListener('click', () => sheet.close());
     sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
     sheet.querySelector('input').addEventListener('input', e => { query = e.target.value; render(); });

@@ -33,7 +33,7 @@ CCライセンスは商標権を許諾しません。名称、ロゴ、アイコ
 
 ### 4. 同梱の第三者製ソフトウェア
 
-同梱のライブラリ、フォント、UIアイコンなどには、[第三者のライセンス一覧](THIRD_PARTY_NOTICES.md) に記載の各ライセンスが適用されます。
+操作用の SVG アイコン（`assets/photo-icons.js`）は本プロジェクトで作成しました。同梱の第三者製ライブラリ、フォントなどには、[第三者のライセンス一覧](THIRD_PARTY_NOTICES.md) に記載の各ライセンスが適用されます。
 
 <a id="en"></a>
 ## English
@@ -66,4 +66,4 @@ This section is a notice about third-party rights and the law. It does not impos
 
 ### 4. Bundled third-party software
 
-Bundled third-party libraries, fonts and UI icons remain subject to their respective licenses listed in [Third-party notices](THIRD_PARTY_NOTICES.md).
+The interface SVGs in `assets/photo-icons.js` were created for this project. Bundled third-party libraries and fonts remain subject to their respective licenses listed in [Third-party notices](THIRD_PARTY_NOTICES.md).
