@@ -15,8 +15,8 @@ const routeScripts = {
   wishlist: ['assets/wishlist.js?v=20261229-1'],
   add: [photoScanScript, 'assets/trade-import.js?v=20261229-4', 'assets/add.js?v=20261229-1'],
   // QR の読み取り部品（jsQR、約250KB）は、カメラで読み取るときだけ ensureJsQr() で読む
-  trade: ['assets/trade-import.js?v=20261229-4', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/trade-export.js?v=20261229-4', 'assets/trade.js?v=20261229-4'],
-  settings: ['assets/settings.js?v=20261229-4'],
+  trade: ['assets/trade-import.js?v=20261229-4', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/trade-export.js?v=20261229-4', 'assets/trade.js?v=20261229-5'],
+  settings: ['assets/settings.js?v=20261229-5'],
 };
 const appOutlet = $('#app-view');
 const appHeader = $('.app-header');

@@ -18,7 +18,7 @@
 <link rel="preload" href="assets/fonts/zen-maru-gothic-900-subset.woff2?v=20261212-1" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/vendor/astryx-reset.css?v=20261113a">
 <link rel="stylesheet" href="assets/astryx-tokens.css?v=20261228-1">
-<link rel="stylesheet" href="assets/app.css?v=20261229-4">
+<link rel="stylesheet" href="assets/app.css?v=20261229-5">
 <link rel="stylesheet" href="assets/collection.css?v=20261229-4">
 </head>
 <body class="photos-app gated">
@@ -761,6 +761,8 @@
           </select>
         </label>
         <p id="quality-note" class="muted" aria-live="polite"></p>
+        <button type="button" class="btn block" id="st-compact" aria-describedby="compact-progress">保存済みの写真を一括圧縮</button>
+        <p id="compact-progress" class="muted" role="status">長辺1,024pxを超える所持写真のうち、容量が減るものだけ圧縮します。元の画質には戻せません。</p>
         <button class="st-row st-tap hidden" id="st-backup" type="button" aria-describedby="st-backup-note">
           <i data-photo-icon="cloud-upload" class="st-icon"></i>
           <span class="st-row-label">所持枚数のバックアップ</span>
@@ -1178,6 +1180,6 @@
 <script src="assets/drive.js?v=20261228-1" defer></script>
 <script src="assets/uploads.js?v=20261228-1" defer></script>
 <script src="assets/guide.js?v=20261229-1" defer></script>
-<script src="assets/app.js?v=20261229-4" defer></script>
+<script src="assets/app.js?v=20261229-5" defer></script>
 </body>
 </html>

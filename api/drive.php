@@ -11,7 +11,7 @@ if (isset($_SERVER['HTTP_X_PHOTOS_ACCOUNT']) && $_SERVER['HTTP_X_PHOTOS_ACCOUNT'
 /** Small rendition for list views: long edge <= 512px as WebP (JPEG fallback).
  *  Returns [bytes, mime] or null when GD is unavailable / decoding fails,
  *  in which case the caller serves the original bytes. */
-function photo_drive_thumb(string $data): ?array
+function photo_drive_thumb(string $data, int $edge = 512, int $quality = 82): ?array
 {
     if (!function_exists('imagecreatefromstring') || !function_exists('imagewebp')) return null;
     $src = @imagecreatefromstring($data);
@@ -19,20 +19,19 @@ function photo_drive_thumb(string $data): ?array
     $w = imagesx($src);
     $h = imagesy($src);
     $long = max($w, $h);
-    if ($long <= 512) return null; // already small: serve the original
-    $scale = 512 / $long;
+    if ($long <= $edge) return null; // already small: serve the original
+    $scale = $edge / $long;
     $nw = max(1, (int) round($w * $scale));
     $nh = max(1, (int) round($h * $scale));
     $dst = imagecreatetruecolor($nw, $nh);
     if ($dst === false) return null;
     imagealphablending($dst, false);
     imagesavealpha($dst, true);
-    imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+    $copied = imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+    if (!$copied) return null;
     ob_start();
-    $ok = imagewebp($dst, null, 82);
+    $ok = imagewebp($dst, null, $quality);
     $out = ob_get_clean();
-    imagedestroy($src);
-    imagedestroy($dst);
     if (!$ok || $out === '' || $out === false) return null;
     return [$out, 'image/webp'];
 }
@@ -115,6 +114,80 @@ try {
     }
 
     $body = json_post(8192);
+    if ($action === 'compact') {
+        if (!function_exists('imagewebp')) json_out(['error' => 'unsupported'], 503);
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        $pdo = db();
+        $tables = ['holdings', 'personal_holdings'];
+        $id = $body['id'] ?? null;
+        if ($id !== null && !drive_file_id($id)) json_out(['error' => 'invalid_drive_image'], 400);
+        $refs = [];
+        foreach ($tables as $table) {
+            $sql = "SELECT DISTINCT vault_image_id FROM $table WHERE user_id=? AND vault_image_id " .
+                ($id === null ? "LIKE 'drive:%'" : '= ?');
+            $query = $pdo->prepare($sql);
+            $query->execute($id === null ? [$uid] : [$uid, 'drive:' . $id]);
+            foreach ($query->fetchAll(PDO::FETCH_COLUMN) as $ref) {
+                if (str_starts_with($ref, 'drive:') && drive_file_id(substr($ref, 6))) $refs[] = substr($ref, 6);
+            }
+        }
+        if ($id === null) json_out(['ids' => array_values(array_unique($refs))]);
+        if (!in_array($id, $refs, true)) json_out(['saved' => 0]);
+        drive_check_image($id, $uid);
+        $download = static function ($key) use ($uid) {
+            [$code, $bytes] = drive_request($uid, PHOTO_DRIVE_FILES . '/' . $key . '?alt=media', [], null, PHOTO_DRIVE_MAX_IMAGE);
+            if ($code !== 200) throw new PhotoDriveError('drive_unavailable', 503);
+            return $bytes;
+        };
+        $source = $download($id);
+        $size = @getimagesizefromstring($source);
+        if (!$size || $size[0]*$size[1] > 16000000 || max($size[0], $size[1]) <= 1024) json_out(['saved' => 0]);
+        $small = photo_drive_thumb($source, 1024, 55)[0] ?? null;
+        if (!$small || strlen($small) >= strlen($source)) json_out(['saved' => 0]);
+        [$code, $raw] = drive_request($uid, PHOTO_DRIVE_FILES . '/generateIds?count=1&space=drive');
+        $new = json_decode($raw, true)['ids'][0] ?? null;
+        if ($code !== 200 || !drive_file_id($new) || $new === $id) throw new PhotoDriveError('drive_unavailable', 503);
+        drive_upload($uid, $new, 'photo-' . $new . '.webp', $small, 'image/webp');
+        drive_check_image($new, $uid);
+        $copy = $download($new);
+        if ($copy !== $small || !($decoded = @imagecreatefromstring($copy)) ||
+            max(imagesx($decoded), imagesy($decoded)) !== 1024) throw new PhotoDriveError('drive_unavailable', 503);
+
+        // Never overwrite media. Only switch still-current references together.
+        [$status, $details] = drive_request($uid, PHOTO_DRIVE_FILES . '/' . $id . '?fields=md5Checksum');
+        if ($status !== 200 || (json_decode($details, true)['md5Checksum'] ?? '') !== md5($source)) {
+            throw new PhotoDriveError('source_changed', 409);
+        }
+        $pdo->beginTransaction();
+        try {
+            $changed = 0;
+            foreach ($tables as $table) {
+                $swap = $pdo->prepare("UPDATE $table SET vault_image_id=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND vault_image_id=?");
+                $swap->execute(['drive:' . $new, $uid, 'drive:' . $id]);
+                $changed += $swap->rowCount();
+            }
+            if (!$changed) {
+                $pdo->rollBack();
+                json_out(['saved' => 0]);
+            }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        // Cleanup failure must leave both copies, never hard-delete.
+        $kept = true;
+        try {
+            [$code, $raw] = drive_request($uid, PHOTO_DRIVE_FILES . '/' . $id . '?fields=md5Checksum,ownedByMe');
+            $meta = json_decode($raw, true);
+            if ($code === 200 && !empty($meta['ownedByMe']) && ($meta['md5Checksum'] ?? '') === md5($source)) {
+                [$code] = drive_request($uid, PHOTO_DRIVE_FILES . '/' . $id, ['Content-Type: application/json'], '{"trashed":true}', 131072, 'PATCH');
+                $kept = $code !== 200;
+            }
+        } catch (PhotoDriveError $ignored) {}
+        json_out(['saved' => strlen($source)-strlen($copy), 'kept' => $kept]);
+    }
+
     if ($action === 'backup') {
         require __DIR__ . '/drive-backup.php';
         json_out(drive_backup($uid, ($body['force'] ?? false) === true));

@@ -1,6 +1,6 @@
 'use strict';
 
-const shellCache = 'sakura-photos-shell-v228';
+const shellCache = 'sakura-photos-shell-v229';
 const root = new URL(self.registration.scope);
 const shellUrl = root.href;
 const pageNames = ['home', 'wishlist', 'add', 'trade', 'messages', 'settings'];
@@ -25,7 +25,7 @@ const shellArt = [
    画面遷移は上限を超えたら保存済みを出し、通信自体は裏で続けて
    届いたらキャッシュを更新する。保存済みが無ければ従来どおり待つ。
    先読み（warm）は上限で打ち切り、次回の機会に任せる。 */
-const NAV_TIMEOUT_MS = 8000;
+const NAV_TIMEOUT_MS = 3000;
 const WARM_TIMEOUT_MS = 20000;
 function fetchWithTimeout(url, options, timeoutMs) {
   const controller = new AbortController();
@@ -60,7 +60,7 @@ async function fetchOrCached(request, cached, onFresh) {
 const routeWarmAssets = [
   'assets/home.js?v=20261229-4',
   'assets/wishlist.js?v=20261229-1',
-  'assets/settings.js?v=20261229-4',
+  'assets/settings.js?v=20261229-5',
   'assets/lp.js?v=20261229-1',
 ];
 
@@ -133,10 +133,10 @@ self.addEventListener('fetch', event => {
   if (isAppNavigation(url, event.request)) {
     const isShell = path === '' || path === 'index.html';
     event.respondWith((async () => {
-      const cache = await caches.open(shellCache);
-      const cached = await cache.match(shellUrl);
+      const cache = await caches.open(shellCache).catch(() => null);
+      const cached = await cache?.match(shellUrl).catch(() => null);
       return fetchOrCached(event.request, cached, async response => {
-        if (isShell && response.ok && !response.redirected) {
+        if (cache && isShell && response.ok && !response.redirected) {
           await cache.put(shellUrl, response.clone()).catch(() => {});
         }
       });
@@ -152,11 +152,14 @@ self.addEventListener('fetch', event => {
   // 版数付き資産は URL 自体が版なので、キャッシュ優先で再検証の往復を消す。
   if (url.searchParams.has('v')) {
     event.respondWith((async () => {
-      const cache = await caches.open(shellCache);
-      const cached = await cache.match(event.request);
+      const cache = await caches.open(shellCache).catch(() => null);
+      const cached = await cache?.match(event.request).catch(() => null);
       if (cached) return cached;
       const response = await fetch(event.request);
-      if (response.ok) await cache.put(event.request, response.clone()).catch(() => {});
+      if (cache && response.ok && !response.redirected) {
+        const write = cache.put(event.request, response.clone()).catch(() => {});
+        event.waitUntil(write);
+      }
       return response;
     })());
     return;
