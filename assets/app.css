@@ -3320,9 +3320,9 @@ dialog.login-dialog .modal-body { max-height: calc(100dvh - 32px); overflow: aut
 .trade-card .trade-cell .trade-count { background: var(--color-accent-soft); }
 .trade-want .trade-wanted-dot {
   display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 3px solid light-dark(#3477c6, #93c9ff);
-  box-shadow: 0 0 0 5px light-dark(#e7f2ff, #264361);
+  box-shadow: none;
 }
-.trade-want .is-match .trade-wanted-dot { outline: 2px solid var(--color-accent); outline-offset: 5px; }
+.trade-want .is-match .trade-wanted-dot { border-color: var(--color-accent); }
 .trade-want .trade-cell:has(.trade-priority) .trade-wanted-dot { margin-block: 5px; }
 .trade-reflected { font-size: var(--fs-footnote); padding: 10px 13px; border-radius: 15px; background: var(--mint); color: var(--mint-ink); }
 

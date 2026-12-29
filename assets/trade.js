@@ -2324,10 +2324,11 @@ function mountTrade(view) {
     }
     const toolbar = tradeElement('div', '', 'comment-toolbar');
     const refresh = tradeButton('更新', () => update(), 'btn ghost', 'refresh-cw');
-    toolbar.append(tradeElement('strong', listing.alias + 'さんの募集'), refresh);
+    if (dialog) toolbar.append(tradeElement('strong', listing.alias + 'さんの募集'), refresh);
+    else { heading.append(refresh); toolbar.classList.add('hidden'); }
     const notice = tradeElement('p', '', 'comment-notice');
     notice.id = (dialog ? 'dialog-' : '') + 'comment-notice';
-    notice.append(photoIcons.create('eye'), 'この募集を見られる人全員に公開されます。住所・電話番号・追跡番号などは書かないでください。');
+    notice.append(photoIcons.create('eye'), '全員に公開されます。住所・電話番号・追跡番号は書かないでください。');
     const scroll = tradeElement('div', '', 'comment-scroll');
     const list = tradeElement('ol', '', 'public-comments');
     const empty = tradeElement('p', 'まだコメントはありません', 'muted hidden');
@@ -2360,11 +2361,13 @@ function mountTrade(view) {
     function selectParent(item) {
       replying = item;
       replyBar.classList.toggle('hidden', !item);
-      replyTarget.textContent = item ? item.author + ' に返信　' + item.text : '';
+      replyTarget.textContent = item ? item.author + ' さんに返信' : '';
       input.placeholder = item ? '返信も全員に公開されます' : 'この募集にコメントする';
       send.replaceChildren(photoIcons.create('send'), item ? '返信を公開' : '公開する');
     }
-    content.append(toolbar, notice, order, scroll, status, note, editor);
+    content.append(toolbar, order, scroll, status, note, editor);
+    if (dialog) content.insertBefore(notice, order);
+    else editor.insertBefore(notice, bar);
     let busy = false;
     const syncSend = () => { send.disabled = busy || !input.value.trim(); };
     input.addEventListener('input', syncSend);
@@ -2489,7 +2492,7 @@ function mountTrade(view) {
         status.textContent = '';
         note.textContent = !data.open ? 'この募集では新しいコメントを受け付けていません。'
           : !state.user ? '投稿するにはログインしてください。'
-          : data.author === '参加者' ? '表示名は募集ごとに自動で付きます。' : '「' + data.author + '」として投稿します。';
+          : '投稿名　' + data.author;
         editor.classList.toggle('hidden', !data.open || !state.user);
       } catch (err) {
         if (err.data?.error === 'parent_missing') {
