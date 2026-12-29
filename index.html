@@ -18,7 +18,7 @@
 <link rel="preload" href="assets/fonts/zen-maru-gothic-900-subset.woff2?v=20261212-1" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/vendor/astryx-reset.css?v=20261113a">
 <link rel="stylesheet" href="assets/astryx-tokens.css?v=20261228-1">
-<link rel="stylesheet" href="assets/app.css?v=20261229-5">
+<link rel="stylesheet" href="assets/app.css?v=20261229-6">
 <link rel="stylesheet" href="assets/collection.css?v=20261229-4">
 </head>
 <body class="photos-app gated">
@@ -752,15 +752,12 @@
           <span class="st-row-val" id="st-drive-state">確認中…</span>
           <i data-photo-icon="chevron-right"></i>
         </button>
-        <label class="st-row" for="st-quality">
+        <button class="st-row st-tap" id="st-quality" type="button" aria-haspopup="dialog">
           <i data-photo-icon="images" class="st-icon"></i>
           <span class="st-row-label">写真の保存画質</span>
-          <select id="st-quality" aria-describedby="quality-note">
-            <option value="standard">デフォルト</option>
-            <option value="high">高画質</option>
-          </select>
-        </label>
-        <p id="quality-note" class="muted" aria-live="polite"></p>
+          <span class="st-row-val" id="st-quality-value"></span>
+          <i data-photo-icon="chevron-right" class="st-chevron"></i>
+        </button>
         <button type="button" class="btn block" id="st-compact" aria-describedby="compact-progress">保存済みの写真を一括圧縮</button>
         <p id="compact-progress" class="muted" role="status">長辺1,024pxを超える所持写真のうち、容量が減るものだけ圧縮します。元の画質には戻せません。</p>
         <button class="st-row st-tap hidden" id="st-backup" type="button" aria-describedby="st-backup-note">
@@ -1180,6 +1177,6 @@
 <script src="assets/drive.js?v=20261228-1" defer></script>
 <script src="assets/uploads.js?v=20261228-1" defer></script>
 <script src="assets/guide.js?v=20261229-1" defer></script>
-<script src="assets/app.js?v=20261229-5" defer></script>
+<script src="assets/app.js?v=20261229-6" defer></script>
 </body>
 </html>

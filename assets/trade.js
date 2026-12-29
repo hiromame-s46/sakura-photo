@@ -54,7 +54,7 @@ function mountTrade(view) {
   };
   const dateLabel = listing => listingDates(listing).map(shortDate).join('・');
   const expired = listing => hasLive(listing) && !listingModes(listing).includes('mail') && listingDates(listing).every(day => day < board.today);
-  const expandedListings = new Set();
+  const expandedListings = new Map();
   let wantSearchVersion = 0;
   let wantTimer;
   let loadVersion = 0;
@@ -750,7 +750,21 @@ function mountTrade(view) {
     if (!own && listing.updated_at) meta.append(tradeElement('span', freshnessLabel(listing.updated_at), 'trade-fresh'));
     const heading = tradeElement('div', '', 'trade-card-heading');
     const nameLine = tradeElement('div', '', 'trade-post-name');
-    nameLine.append(tradeElement('h3', listing.alias));
+    const title = tradeElement('h3', listing.alias);
+    nameLine.append(title);
+    const showDetail = () => view.navigate(listingDetailUrl(listing));
+    if (!detailView && !board.preview) {
+      const open = tradeElement('button', listing.alias, 'trade-title-link');
+      open.type = 'button';
+      open.setAttribute('aria-label', listing.alias + 'さんの募集詳細を見る');
+      open.addEventListener('click', showDetail);
+      title.replaceChildren(open);
+      head.classList.add('is-navigable');
+      head.addEventListener('click', event => {
+        if (event.defaultPrevented || event.target.closest('button, a, details, summary')) return;
+        showDetail();
+      });
+    }
     if (listing.contact) {
       const xLink = tradeElement('a', '', 'trade-x-link');
       xLink.append(photoIcons.create('social-x'));
@@ -853,37 +867,44 @@ function mountTrade(view) {
       // 一覧と詳細は譲・求ごとに折り畳み、展開するまで残りの表を組み立てない。
       const ROW_LIMIT = detailView || sharedView ? 8 : 3;
       const totalRows = groups.reduce((sum, [, rows]) => sum + rows.size, 0);
-      const shown = [];
-      const folded = [];
-      if (totalRows > ROW_LIMIT) {
-        let budget = ROW_LIMIT;
+      const pageSize = 10;
+      const key = ROW_LIMIT + ':' + listing.token + ':' + type + ':' + tradeViewMode;
+      let visible = Math.min(totalRows, expandedListings.get(key) ?? ROW_LIMIT);
+      const renderVisible = () => {
+        if (visible === totalRows) return renderGroups(groups);
+        const shown = [];
+        let left = visible;
         for (const [heading, rows] of groups) {
-          const entries = [...rows];
-          if (budget > 0) shown.push([heading, new Map(entries.slice(0, budget))]);
-          if (entries.length > budget) folded.push([heading, new Map(entries.slice(Math.max(budget, 0)))]);
-          budget -= entries.length;
+          if (left <= 0) break;
+          shown.push([heading, rows.size <= left ? rows : new Map([...rows].slice(0, left))]);
+          left -= rows.size;
         }
-      } else shown.push(...groups);
-      side.append(renderGroups(shown));
-      if (folded.length) {
-        const foldedCount = folded.reduce((sum, [, rows]) => sum + [...rows.values()].reduce((n, list) => n + list.length, 0), 0);
-        const key = ROW_LIMIT + ':' + listing.token + ':' + type;
-        const details = tradeElement('details', '', 'trade-more-photos');
-        details.open = expandedListings.has(key);
-        const summary = tradeElement('summary');
-        details.append(summary);
+        return renderGroups(shown);
+      };
+      let table = renderVisible();
+      side.append(table);
+      if (totalRows > ROW_LIMIT) {
+        const toggle = tradeElement('button', '', 'trade-more-photos');
+        toggle.type = 'button';
         const refresh = () => {
-          summary.textContent = details.open ? '折りたたむ' : '残り' + foldedCount + '種を表示';
-          if (details.open && !summary.nextElementSibling) details.append(renderGroups(folded));
+          const remaining = totalRows - visible;
+          toggle.textContent = remaining > pageSize ? 'さらに' + pageSize + '行表示（残り' + remaining + '行）'
+            : remaining ? '残り' + remaining + '行を表示' : '折りたたむ';
+          toggle.setAttribute('aria-expanded', String(!remaining));
         };
         refresh();
-        details.addEventListener('toggle', () => {
-          if (!details.isConnected) return;
+        toggle.addEventListener('click', () => {
+          const collapse = visible === totalRows;
+          visible = collapse ? ROW_LIMIT : Math.min(totalRows, visible + pageSize);
+          if (collapse) expandedListings.delete(key);
+          else expandedListings.set(key, visible);
+          const next = renderVisible();
+          table.replaceWith(next);
+          table = next;
           refresh();
-          if (details.open) expandedListings.add(key);
-          else expandedListings.delete(key);
+          if (collapse) toggle.scrollIntoView({ block: 'nearest' });
         });
-        side.append(details);
+        side.append(toggle);
       }
       cards.append(side);
     }
@@ -938,7 +959,7 @@ function mountTrade(view) {
         event => openComments(listing, event.currentTarget), 'btn primary', 'message-circle'));
     }
     if (!detailView && !board.preview) {
-      actions.append(tradeButton('詳細を見る', () => view.navigate(listingDetailUrl(listing)), 'btn', 'arrow-up-right'));
+      actions.append(tradeButton('詳細を見る', showDetail, 'btn', 'arrow-up-right'));
     }
     if (hasLive(listing)) menu.append(tradeButton('当日メモを保存', () => openTradeMemo(listing), 'btn', 'bookmark'));
     if (menu.childElementCount) heading.append(more);

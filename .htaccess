@@ -32,10 +32,10 @@ RewriteRule ^assets/add\.js$ assets/add.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261228-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/admin\.css$ assets/admin.css.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-5(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-6(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/app\.css$ assets/app.css.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-5(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-6(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/app\.js$ assets/app.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261228-1(&|$)
@@ -68,7 +68,7 @@ RewriteRule ^assets/photo-icons\.js$ assets/photo-icons.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/photo-scan\.js$ assets/photo-scan.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-5(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-6(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/settings\.js$ assets/settings.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
@@ -77,7 +77,7 @@ RewriteRule ^assets/trade-export\.js$ assets/trade-export.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/trade-import\.js$ assets/trade-import.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-5(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-6(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/trade\.js$ assets/trade.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261228-1(&|$)
