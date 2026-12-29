@@ -40,7 +40,7 @@ function mountSettings(view) {
   const compact = $('#st-compact');
   const progress = $('#compact-progress');
   let running = false, stop = false;
-  compact.onclick = async () => {
+  async function compactPhotos() {
     if (running) {
       stop = true;
       compact.disabled = true;
@@ -52,7 +52,8 @@ function mountSettings(view) {
     if (!await confirmDialog('保存済みの所持写真をデフォルト画質（長辺1,024px）に圧縮します。元の画質には戻せません。原本は確認後にDriveのゴミ箱へ移します。必要な原本は事前に別の場所へ保存してください。', {danger:true, okLabel:'一括圧縮する'})) return;
     running = true;
     stop = false;
-    compact.textContent = '処理を停止';
+    compact.classList.remove('hidden');
+    progress.classList.remove('hidden');
     progress.textContent = '写真を確認しています…';
     let done = 0, count = 0, kept = 0, bytes = 0;
     const request = id => api(driveEndpoint + 'compact', {
@@ -75,9 +76,10 @@ function mountSettings(view) {
       progress.textContent = done + '枚確認後に中断しました。接続と空き容量を確認して再実行してください。処理済みの写真は飛ばします。';
     } finally {
       running = compact.disabled = false;
-      compact.textContent = '保存済みの写真を一括圧縮';
+      compact.classList.add('hidden');
     }
-  };
+  }
+  compact.onclick = compactPhotos;
   const qualityValue = $('#st-quality-value');
   const qualities = [
     { value: 'standard', label: 'デフォルト', edge: '1,024' },
@@ -86,14 +88,17 @@ function mountSettings(view) {
   let currentQuality = qualities[highQualityPhotos() ? 1 : 0];
   qualityValue.textContent = currentQuality.label;
   $('#st-quality').addEventListener('click', async () => {
-    const selected = await choiceDialog('写真の保存画質', qualities.map(option => ({
+    const choices = qualities.map(option => ({
       value: option.value,
       label: option.label + '（長辺 ' + option.edge + 'px）' + (option === currentQuality ? ' ✓' : ''),
       primary: option === currentQuality,
-    })), {
-      detail: '容量を抑えるならデフォルト、細部を残すなら高画質がおすすめです。この端末で今後Driveに保存する写真に適用します。保存済みの写真は変わりません。',
+    }));
+    if (!running) choices.push({ value: 'compact', label: '保存済みの写真を一括圧縮' });
+    const selected = await choiceDialog('写真の保存画質', choices, {
+      detail: '容量を抑えるならデフォルト、細部を残すなら高画質がおすすめです。この端末で今後Driveに保存する写真に適用します。一括圧縮は保存済みの写真が対象です。',
     });
     if (!selected || selected === currentQuality.value || !qualityValue.isConnected) return;
+    if (selected === 'compact') return compactPhotos();
     if (!storageSet(storageQualityKey(), selected)) toast('設定はこのタブを閉じるまで有効です。');
     currentQuality = qualities.find(option => option.value === selected);
     qualityValue.textContent = currentQuality.label;
