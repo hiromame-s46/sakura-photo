@@ -2366,6 +2366,20 @@ dialog.confirm-dialog-native .check-round { justify-content: center; }
   border-radius: var(--photo-panel-radius); box-shadow: var(--photo-ring);
 }
 .trade-post-head { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.trade-post-head.is-navigable {
+  --head-inset: 16px;
+  cursor: pointer;
+  margin: calc(-1 * var(--head-inset)) calc(-1 * var(--head-inset)) -10px;
+  padding: var(--head-inset) var(--head-inset) 10px;
+  border-radius: var(--photo-panel-radius) var(--photo-panel-radius) 0 0;
+}
+@media (max-width: 599px) {
+  .trade-post-head.is-navigable { --head-inset: 12px; }
+}
+.trade-title-link {
+  display: block; padding: 0; border: 0; background: transparent;
+  color: inherit; font: inherit; text-align: inherit; overflow-wrap: anywhere; cursor: pointer;
+}
 .trade-post-head .trade-card-heading { flex: 1; min-width: 0; }
 @media (max-width: 599px) {
   .trade-post-head { gap: 10px; }
@@ -2566,20 +2580,19 @@ dialog.confirm-dialog-native .check-round { justify-content: center; }
   .trade-matrix-photo { width: 32px; }
 }
 .trade-card .trade-single-column { grid-template-columns: minmax(0, 1fr); }
-.trade-more-photos summary {
+.trade-more-photos {
+  width: 100%; border: 0;
   display: flex; align-items: center; justify-content: center; gap: 6px;
   cursor: pointer; min-height: 44px; margin-top: 6px; border-radius: var(--radius-full);
   background: var(--fill); color: var(--color-text-accent); font-size: var(--fs-sub); font-weight: 700;
   list-style: none;
 }
-.trade-more-photos summary::-webkit-details-marker { display: none; }
-.trade-more-photos summary::after {
+.trade-more-photos::after {
   content: ""; width: 7px; height: 7px; margin-top: -3px;
   border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
   transition: transform var(--duration-fast) ease;
 }
-.trade-more-photos[open] summary::after { margin-top: 3px; transform: rotate(-135deg); }
-.trade-more-photos[open] summary { margin-bottom: 6px; }
+.trade-more-photos[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(-135deg); }
 /* 交換の待ち画面: 電波が弱く確認できていないことを知らせる */
 .trade-net-note {
   margin: 0; padding: 8px 12px; border-radius: var(--photo-control-radius);
@@ -3697,5 +3710,4 @@ p, li { text-wrap: pretty; }
   border: 1px solid color-mix(in srgb, var(--color-accent) 48%, transparent);
 }
 
-#st-quality { flex:none; width:auto; max-width:48%; min-height:44px; margin:0; font-size:var(--fs-sub); border-radius:22px; }
 #quality-note { padding:0 16px 14px; margin:0; font-size:var(--fs-footnote); line-height:1.6; }

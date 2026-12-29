@@ -78,18 +78,25 @@ function mountSettings(view) {
       compact.textContent = '保存済みの写真を一括圧縮';
     }
   };
-  const quality = $('#st-quality');
-  quality.value = highQualityPhotos() ? 'high' : 'standard';
-  function describeQuality() {
-    $('#quality-note').textContent = (quality.value === 'high'
-      ? '長辺1,600pxまで。細部を残す分、保存容量が増えます。'
-      : '長辺1,024pxまで。たくさん保存する方におすすめです。')
-      + 'この端末で今後Driveに保存する写真に適用します。';
-  }
-  describeQuality();
-  quality.addEventListener('change', () => {
-    if (!storageSet(storageQualityKey(), quality.value)) toast('設定はこのタブを閉じるまで有効です。');
-    describeQuality();
+  const qualityValue = $('#st-quality-value');
+  const qualities = [
+    { value: 'standard', label: 'デフォルト', edge: '1,024' },
+    { value: 'high', label: '高画質', edge: '1,600' },
+  ];
+  let currentQuality = qualities[highQualityPhotos() ? 1 : 0];
+  qualityValue.textContent = currentQuality.label;
+  $('#st-quality').addEventListener('click', async () => {
+    const selected = await choiceDialog('写真の保存画質', qualities.map(option => ({
+      value: option.value,
+      label: option.label + '（長辺 ' + option.edge + 'px）' + (option === currentQuality ? ' ✓' : ''),
+      primary: option === currentQuality,
+    })), {
+      detail: '容量を抑えるならデフォルト、細部を残すなら高画質がおすすめです。この端末で今後Driveに保存する写真に適用します。保存済みの写真は変わりません。',
+    });
+    if (!selected || selected === currentQuality.value || !qualityValue.isConnected) return;
+    if (!storageSet(storageQualityKey(), selected)) toast('設定はこのタブを閉じるまで有効です。');
+    currentQuality = qualities.find(option => option.value === selected);
+    qualityValue.textContent = currentQuality.label;
   });
   const tradeTab = $('#st-trade-tab');
   tradeTab.checked = storageGet(tradeTabKey()) !== '1';
