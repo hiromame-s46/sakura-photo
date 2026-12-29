@@ -9,14 +9,14 @@ const appRoutes = {
 };
 /* ルート別遅延読み込み: 画面ごとの JS は遷移時に読む。版数はここが正で、
    offline-worker.js の routeWarmAssets（軽い画面だけ）とそろえること。 */
-const photoScanScript = 'assets/photo-scan.js?v=20261229-1';
+const photoScanScript = 'assets/photo-scan.js?v=20261229-4';
 const routeScripts = {
-  home: ['assets/home.js?v=20261229-1'],
+  home: ['assets/home.js?v=20261229-4'],
   wishlist: ['assets/wishlist.js?v=20261229-1'],
-  add: [photoScanScript, 'assets/trade-import.js?v=20261216-9', 'assets/add.js?v=20261229-1'],
+  add: [photoScanScript, 'assets/trade-import.js?v=20261229-4', 'assets/add.js?v=20261229-1'],
   // QR の読み取り部品（jsQR、約250KB）は、カメラで読み取るときだけ ensureJsQr() で読む
-  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/trade-export.js?v=20261229-1', 'assets/trade.js?v=20261229-1'],
-  settings: ['assets/settings.js?v=20261229-1'],
+  trade: ['assets/trade-import.js?v=20261229-4', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/trade-export.js?v=20261229-4', 'assets/trade.js?v=20261229-4'],
+  settings: ['assets/settings.js?v=20261229-4'],
 };
 const appOutlet = $('#app-view');
 const appHeader = $('.app-header');
@@ -238,6 +238,8 @@ function leaveAppView(discard) {
 }
 
 // Only the visibility of the Trade tab is a preference. Links stay usable in either state.
+function storageQualityKey() { return 'pv_photo_quality_' + state.user.id; }
+function highQualityPhotos() { return storageGet(storageQualityKey()) === 'high'; }
 function tradeTabKey() { return 'pv_hide_trade_tab_' + state.user.id; }
 function updateTradeTab(name) {
   const hidden = storageGet(tradeTabKey()) === '1';

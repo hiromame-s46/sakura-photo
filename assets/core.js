@@ -839,7 +839,7 @@ function renderTenkey() {
   if (ok) ok.disabled = Number(tenkeyVal) > tenkeyMax;
   display.setAttribute('aria-label', `入力中 ${tenkeyVal}枚`);
 }
-function openTenkey(current, cb, min = 1, max = Infinity) {
+function openTenkey(current, cb, min = 1, max = Infinity, digits = 3) {
   tenkeyFirst = true;
   tenkeyMax = max;
   $('#tenkey-title').textContent = Number.isFinite(max) ? '枚数を入力（' + min + '〜' + max + '枚）' : '枚数を入力';
@@ -847,7 +847,7 @@ function openTenkey(current, cb, min = 1, max = Infinity) {
   tenkeyMin = min;
   // 現在値が3桁を超えていても、その桁数までは編集できるようにして値を壊さない。
   tenkeyVal = String(Math.max(0, parseInt(current ?? min, 10) || 0));
-  tenkeyMaxLen = Math.max(3, tenkeyVal.length);
+  tenkeyMaxLen = Math.max(digits, tenkeyVal.length, Number.isFinite(max) ? String(max).length : 0);
   tenkeyCb = cb;
   if (!dialog.open) tenkeyOpener = document.activeElement;
   renderTenkey();

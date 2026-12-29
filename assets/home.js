@@ -980,9 +980,8 @@ function mountHome(view) {
     const count = Number(give.get(id)?.quantity || 0);
     const listed = Number(d.own?.give.find(item => Number(item.catalog_id) === id)?.quantity || 0);
     const owned = transferOwned(d, id);
-    const left = Math.min(99, owned) - count;
+    const left = owned - count;
     const reason = new Map(d.transfer.want).has(id) ? '「欲しい写真」に入っています。'
-      : !count && give.size >= 30 ? '譲るリストは30種までです。'
       : left < 0 ? '所持枚数を超えています。募集を編集してください。' : '';
     transferStatus.textContent = [
       count ? `${count}枚が譲るリストに入っています。` : '',

@@ -43,7 +43,7 @@ function createPhotoTextReader(signal) {
     const cards = [], issues = [];
     const members = metadata.members.map(m => ({ ...m, key: normalizeImport(m.name) }));
     const kinds = metadata.kinds.map(k => ({ ...k, key: normalizeImport(k.name), parts: kindParts(k.name).join('') }));
-    const pattern = new RegExp(`(?:(\\d{1,2})\\s*[×x]\\s*)?(${importPosePattern})(?:\\s*(?:[×x]\\s*)?(\\d{1,2})(?![0-9]|\\s*[×x])\\s*(?:枚)?)?`, 'gi');
+    const pattern = new RegExp(`(?:(\\d{1,10})\\s*[×x]\\s*)?(${importPosePattern})(?:\\s*(?:[×x]\\s*)?(\\d{1,10})(?![0-9]|\\s*[×x])\\s*(?:枚)?)?`, 'gi');
     let side = defaultSide, series = '';
     const add = (name, costume, pose, quantity, source) => {
       const key = normalizeImport(name);
@@ -72,7 +72,7 @@ function createPhotoTextReader(signal) {
         continue;
       }
       // 「中嶋」の中をポーズとして切り出さない。
-      const row = line.match(/^(.+?)(?:(\d{1,2})\s*[×x]\s*)?(ヨリ|寄り|チュウ|スワリ|座り|ヒキ|引き|コンプ|中(?=\s|\d|$))/iu);
+      const row = line.match(/^(.+?)(?:(\d{1,10})\s*[×x]\s*)?(ヨリ|寄り|チュウ|スワリ|座り|ヒキ|引き|コンプ|中(?=\s|\d|$))/iu);
       if (!row) { series = line; continue; }
       const prefix = normalizeImport(row[1]);
       const member = findImportMember(prefix, members);
@@ -435,9 +435,8 @@ function mountTradeImport(view, { getDraft, getStock, photoLabel, renderPicked, 
       const label = photoLabel(card);
       const nextQuantity = Math.max(current?.quantity || 0, quantity);
       if (draft[side === 'give' ? 'want' : 'give'].has(id)) { issues.push(label + '：譲・求でダブり'); continue; }
-      if (!current && draft[side].size >= 30) { issues.push(label + '：募集に入れられるのは片側30種まで'); continue; }
-      if (quantity > 99 || (side === 'give' && (stock.get(id)?.quantity || 0) < nextQuantity)) {
-        issues.push(label + (quantity > 99 ? '：1種99枚まで' : '：譲に指定した枚数が所持枚数を超えています'));
+      if (side === 'give' && (stock.get(id)?.quantity || 0) < nextQuantity) {
+        issues.push(label + '：譲に指定した枚数が所持枚数を超えています');
         continue;
       }
       if (side === 'give' && nextQuantity > (current?.quantity || 0) && !await confirmLastTradeCopy(card, nextQuantity)) {

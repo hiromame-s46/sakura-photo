@@ -32,22 +32,22 @@ RewriteRule ^assets/add\.js$ assets/add.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261228-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/admin\.css$ assets/admin.css.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-2(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/app\.css$ assets/app.css.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/app\.js$ assets/app.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261228-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/astryx-tokens\.css$ assets/astryx-tokens.css.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/collection\.css$ assets/collection.css.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261221-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/continuity\.js$ assets/continuity.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/core\.js$ assets/core.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261228-1(&|$)
@@ -56,7 +56,7 @@ RewriteRule ^assets/drive\.js$ assets/drive.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/guide\.js$ assets/guide.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/home\.js$ assets/home.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
@@ -65,19 +65,19 @@ RewriteRule ^assets/lp\.js$ assets/lp.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/photo-icons\.js$ assets/photo-icons.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/photo-scan\.js$ assets/photo-scan.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/settings\.js$ assets/settings.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/trade-export\.js$ assets/trade-export.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261216-9(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/trade-import\.js$ assets/trade-import.js.gz [L]
-RewriteCond %{QUERY_STRING} (^|&)v=20261229-1(&|$)
+RewriteCond %{QUERY_STRING} (^|&)v=20261229-4(&|$)
 RewriteCond %{REQUEST_FILENAME}.gz -f
 RewriteRule ^assets/trade\.js$ assets/trade.js.gz [L]
 RewriteCond %{QUERY_STRING} (^|&)v=20261228-1(&|$)

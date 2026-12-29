@@ -254,7 +254,8 @@ function tradeExportPages(options, compact = false) {
             text(card.quantity, x, baseline, 32, pen, 750, 'center');
           } else {
             box(x - 23, cy - 23, 46, 46, 23, pale);
-            box(x - 13, cy - 13, 26, 26, 13, pen);
+            box(x - 17, cy - 17, 34, 34, 17, pen);
+            box(x - 11, cy - 11, 22, 22, 11, paper);
             if (card.priority) text('★', x + 26, cy - 17, 29, dark ? '#ffd26b' : '#aa6415', 700, 'center');
           }
         });

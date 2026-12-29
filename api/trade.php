@@ -17,28 +17,22 @@ function trade_text(array $body, string $key, int $max): string {
 
 function trade_items(PDO $pdo, $input): array {
     if (!is_array($input)) json_out(['error' => 'invalid_trade'], 400);
-    if (count($input) > 30) json_out(['error' => 'trade_items_limit'], 400);
     if ($input === []) return [];
     $quantities = [];
     $priority = [];
     foreach ($input as $item) {
         $id = filter_var($item['catalog_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $qty = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 99]]);
+        $qty = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
         if (!$id || !$qty || isset($quantities[$id])) json_out(['error' => 'invalid_trade'], 400);
         $quantities[$id] = $qty;
         if (($item['priority'] ?? false) === true) $priority[$id] = true;
     }
-    $placeholders = implode(', ', array_fill(0, count($quantities), '?'));
-    $stmt = catalog_db()->prepare(
-        "SELECT c.id AS catalog_id, m.name AS member_name, k.name AS kind_name, c.pose
-         FROM photos_catalog c JOIN photos_members m ON m.id = c.member_id JOIN photos_kinds k ON k.id = c.kind_id
-         WHERE c.id IN ($placeholders)"
-    );
-    $stmt->execute(array_keys($quantities));
     $cards = [];
-    foreach ($stmt->fetchAll() as $row) {
-        $id = (int)$row['catalog_id'];
-        $cards[$id] = ['quantity' => $quantities[$id]] + $row + (isset($priority[$id]) ? ['priority' => true] : []);
+    foreach (array_chunk(array_keys($quantities), 400) as $batch) {
+        foreach (catalog_details($batch) as $id => $row) {
+            unset($row['member_id'], $row['kind_id']);
+            $cards[$id] = ['quantity' => $quantities[$id]] + $row + (isset($priority[$id]) ? ['priority' => true] : []);
+        }
     }
     if (count($cards) !== count($quantities)) json_out(['error' => 'invalid_trade'], 400);
     return array_map(fn($id) => $cards[$id], array_keys($quantities));
@@ -268,7 +262,7 @@ if ($method === 'GET') {
 if ($method !== 'POST') json_out(['error' => 'method_not_allowed'], 405);
 $uid = require_user_id();
 $pdo = db();
-$body = json_post(32768);
+$body = json_post();
 $action = $body['action'] ?? '';
 if (in_array($action, ['comment_add', 'comment_delete', 'comment_report'], true)) {
     listing_comments($pdo, $uid, $body, $today, $action);
@@ -488,8 +482,8 @@ if ($revision === 0) {
 }
 $ids = array_column($give, 'catalog_id');
 $prune = 'DELETE FROM trade_listing_images WHERE listing_token = ?';
-if ($ids) $prune .= ' AND catalog_id NOT IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')';
-$pdo->prepare($prune)->execute([$token, ...$ids]);
+if ($ids) $prune .= ' AND catalog_id NOT IN (' . implode(', ', array_map('intval', $ids)) . ')';
+$pdo->prepare($prune)->execute([$token]);
 if ($contact !== '') save_trade_contact($pdo, $uid, $contact);
 $pdo->commit();
 json_out(['ok' => true, 'token' => $token]);

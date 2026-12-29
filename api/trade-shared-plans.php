@@ -110,8 +110,8 @@ function finalize_shared_plan(PDO $pdo, array $plan): string {
     foreach ([[$owner, $give, (int)$plan['share_images']], [$peer, $want, (int)$plan['peer_share_images']]] as [$sender, $cards, $share]) {
         $keep = $share === 1 ? array_map(fn($card) => (int)$card['catalog_id'], $cards) : [];
         $sql = 'FROM trade_exchange_images WHERE exchange_token = ? AND sender_id = ?';
-        if ($keep) $sql .= ' AND catalog_id NOT IN (' . implode(', ', array_fill(0, count($keep), '?')) . ')';
-        $pdo->prepare('DELETE ' . $sql)->execute([$token, $sender, ...$keep]);
+        if ($keep) $sql .= ' AND catalog_id NOT IN (' . implode(', ', array_map('intval', $keep)) . ')';
+        $pdo->prepare('DELETE ' . $sql)->execute([$token, $sender]);
     }
     $now = time();
     $payload = ['alias' => plan_owner_alias($pdo, $plan), 'give' => $give, 'want' => $want, 'plan_id' => $plan['id']];

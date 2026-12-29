@@ -37,6 +37,19 @@ function mountSettings(view) {
   }
   $('#st-guide').addEventListener('click', () => openPhotoGuide());
   $('#st-trade-guide').addEventListener('click', () => openPhotoGuide('trade'));
+  const quality = $('#st-quality');
+  quality.value = highQualityPhotos() ? 'high' : 'standard';
+  function describeQuality() {
+    $('#quality-note').textContent = (quality.value === 'high'
+      ? '長辺1,600pxまで。細部を残す分、保存容量が増えます。'
+      : '長辺1,024pxまで。たくさん保存する方におすすめです。')
+      + 'この端末で今後Driveに保存する写真に適用します。';
+  }
+  describeQuality();
+  quality.addEventListener('change', () => {
+    if (!storageSet(storageQualityKey(), quality.value)) toast('設定はこのタブを閉じるまで有効です。');
+    describeQuality();
+  });
   const tradeTab = $('#st-trade-tab');
   tradeTab.checked = storageGet(tradeTabKey()) !== '1';
   tradeTab.addEventListener('change', () => {

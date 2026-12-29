@@ -1,6 +1,6 @@
 'use strict';
 
-const shellCache = 'sakura-photos-shell-v226';
+const shellCache = 'sakura-photos-shell-v228';
 const root = new URL(self.registration.scope);
 const shellUrl = root.href;
 const pageNames = ['home', 'wishlist', 'add', 'trade', 'messages', 'settings'];
@@ -58,9 +58,9 @@ async function fetchOrCached(request, cached, onFresh) {
   return waited.response;
 }
 const routeWarmAssets = [
-  'assets/home.js?v=20261229-1',
+  'assets/home.js?v=20261229-4',
   'assets/wishlist.js?v=20261229-1',
-  'assets/settings.js?v=20261229-1',
+  'assets/settings.js?v=20261229-4',
   'assets/lp.js?v=20261229-1',
 ];
 

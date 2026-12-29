@@ -107,7 +107,14 @@
   background: var(--color-accent-soft);
   border-color: var(--color-accent);
 }
-#trade-match-toggle[aria-pressed=true]::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: .25em; vertical-align: middle; background: currentColor; mask: var(--check-icon) center / contain no-repeat; }
+#trade-match-toggle .photo-icon {
+  display:inline-block; vertical-align:middle; width:18px; height:18px;
+  margin-right:5px; border:1.5px solid var(--color-text-accent); border-radius:50%;
+  box-sizing:border-box; color:transparent; padding:1px;
+}
+#trade-match-toggle[aria-pressed=true] .photo-icon {
+  color:var(--color-on-accent); background:var(--color-accent);
+}
 .trade-board-heading:has(#trade-match-toggle:not([hidden])) { flex-wrap: wrap; gap: 6px; align-items: center; }
 @media (max-width: 375px) {
   #home-stats .collection-stat { padding-inline: 3px; }

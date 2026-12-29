@@ -67,8 +67,8 @@ function settle_trade(PDO $pdo, int $uid, array $body, string $token, int $revis
     }
     $remainingIds = array_column($payload['give'], 'catalog_id');
     $prune = 'DELETE FROM trade_listing_images WHERE listing_token = ?';
-    if ($remainingIds) $prune .= ' AND catalog_id NOT IN (' . implode(', ', array_fill(0, count($remainingIds), '?')) . ')';
-    $pdo->prepare($prune)->execute([$token, ...$remainingIds]);
+    if ($remainingIds) $prune .= ' AND catalog_id NOT IN (' . implode(', ', array_map('intval', $remainingIds)) . ')';
+    $pdo->prepare($prune)->execute([$token]);
     $count = count($selections['give']) + count($selections['want']);
     $pdo->prepare('INSERT INTO holdings_receipts (user_id, operation_id, payload_hash, item_count) VALUES (?, ?, ?, ?)')
         ->execute([$uid, $key, $hash, $count]);
