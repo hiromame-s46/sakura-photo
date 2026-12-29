@@ -1,5 +1,8 @@
 'use strict';
 
+// Keep private filters in memory only, scoped to this tab and history entry.
+const tradeBoardReturns = new Map();
+
 function mountTrade(view) {
   const { $, $$, root, active, signal, toast } = view;
 
@@ -54,7 +57,31 @@ function mountTrade(view) {
   };
   const dateLabel = listing => listingDates(listing).map(shortDate).join('・');
   const expired = listing => hasLive(listing) && !listingModes(listing).includes('mail') && listingDates(listing).every(day => day < board.today);
-  const expandedListings = new Map();
+  const savedBoard = tradeBoardReturns.get(view.entry);
+  const restored = savedBoard?.owner === state.user?.id ? savedBoard : null;
+  const expandedListings = new Map(restored?.expanded);
+  const filterIds = ['trade-mode', 'trade-date', 'trade-event-search', 'trade-find-give',
+    'trade-find-want', 'trade-sort', 'trade-mutual', 'trade-mutual-only'];
+  if (restored) {
+    tradeViewMode = restored.mode;
+    for (const [id, value] of restored.filters) {
+      const field = $('#' + id);
+      if (field.type === 'checkbox') field.checked = value;
+      else field.value = value;
+    }
+    for (const mode of ['member', 'kind']) {
+      $('#trade-view-' + mode).setAttribute('aria-pressed', String(mode === tradeViewMode));
+    }
+  }
+  if (detailView && tradeBoardReturns.has(history.state?.tradeParent)) {
+    root.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest('a[href]');
+      if (!link || link.href !== $('#trade-detail-back').href) return;
+      event.preventDefault();
+      history.back();
+    });
+  }
   let wantSearchVersion = 0;
   let wantTimer;
   let loadVersion = 0;
@@ -721,6 +748,8 @@ function mountTrade(view) {
     if (own) listing = availableListing(listing);
     const hasCards = listing.give.length || listing.want.length;
     const article = tradeElement('article', '', 'trade-card');
+    // Measure restored rows before the router reapplies the saved scroll offset.
+    if (restored) article.style.contentVisibility = 'visible';
     const avatar = tradeElement('div', '', 'trade-avatar');
     avatar.setAttribute('aria-hidden', 'true');
     renderAvatar(avatar, (listing.alias || '？').trim(), listing.icon);
@@ -752,7 +781,18 @@ function mountTrade(view) {
     const nameLine = tradeElement('div', '', 'trade-post-name');
     const title = tradeElement('h3', listing.alias);
     nameLine.append(title);
-    const showDetail = () => view.navigate(listingDetailUrl(listing));
+    const showDetail = () => {
+      const filters = filterIds.map(id => {
+        const field = $('#' + id);
+        return [id, field.type === 'checkbox' ? field.checked : field.value];
+      });
+      tradeBoardReturns.set(view.entry, {
+        owner: state.user?.id, mode: tradeViewMode, filters, expanded: new Map(expandedListings),
+        count: $('#trade-results').querySelectorAll(':scope > .trade-card').length,
+      });
+      if (tradeBoardReturns.size > 30) tradeBoardReturns.delete(tradeBoardReturns.keys().next().value);
+      view.navigate(listingDetailUrl(listing), { tradeParent: view.entry });
+    };
     if (!detailView && !board.preview) {
       const open = tradeElement('button', listing.alias, 'trade-title-link');
       open.type = 'button';
@@ -1124,7 +1164,7 @@ function mountTrade(view) {
       let cursor = 0;
       function appendBatch() {
         const fragment = document.createDocumentFragment();
-        const end = Math.min(cursor ? cursor + 8 : Math.max(8, visibleCount), matches.length);
+        const end = Math.min(cursor ? cursor + 8 : Math.max(8, visibleCount, restored?.count || 0), matches.length);
         while (cursor < end) {
           const { listing, match } = matches[cursor++];
           fragment.append(renderTradeCard(listing, false, match));
@@ -4900,6 +4940,6 @@ function mountTrade(view) {
     if (active() && state.user) warmJsQr();
     if (!active() || !loaded || !state.user || sharedView || (!tradeParams.has('give') && !tradeParams.has('want') && tradeParams.get('compose') !== '1')) return;
     const wanted = wishes.get(Number(tradeParams.get('want')));
-    if (active()) openTradeEditor(Number(tradeParams.get('give')), wanted);
+    if (active() && !restored) openTradeEditor(Number(tradeParams.get('give')), wanted);
   });
 }

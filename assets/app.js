@@ -15,8 +15,8 @@ const routeScripts = {
   wishlist: ['assets/wishlist.js?v=20261229-1'],
   add: [photoScanScript, 'assets/trade-import.js?v=20261229-4', 'assets/add.js?v=20261229-1'],
   // QR の読み取り部品（jsQR、約250KB）は、カメラで読み取るときだけ ensureJsQr() で読む
-  trade: ['assets/trade-import.js?v=20261229-4', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/trade-export.js?v=20261229-4', 'assets/trade.js?v=20261229-6'],
-  settings: ['assets/settings.js?v=20261229-6'],
+  trade: ['assets/trade-import.js?v=20261229-4', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/trade-export.js?v=20261229-4', 'assets/trade.js?v=20261229-7'],
+  settings: ['assets/settings.js?v=20261229-7'],
 };
 const appOutlet = $('#app-view');
 const appHeader = $('.app-header');
@@ -424,12 +424,12 @@ function initIosChrome(view) {
   });
 }
 
-function navigatePhotos(destination, { replace = false, discard = false } = {}) {
+function navigatePhotos(destination, { replace = false, discard = false, tradeParent = null } = {}) {
   const url = new URL(destination, location.href);
   if (!photoRoute(url)) { location.assign(url); return; }
   if (url.pathname === location.pathname && url.search === location.search && !discard && currentView) return;
   if (replace) history.replaceState({ photoEntry: uuid() }, '', url);
-  else history.pushState({ photoEntry: uuid() }, '', url);
+  else history.pushState({ photoEntry: uuid(), tradeParent }, '', url);
   renderAppRoute(url, { discard });
 }
 
