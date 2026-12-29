@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS trade_listings (
     token CHAR(32) NOT NULL UNIQUE,
     revision INTEGER NOT NULL,
     live_date CHAR(10),
-    payload TEXT NOT NULL,
+    payload MEDIUMTEXT NOT NULL,
     updated_at BIGINT NOT NULL
 );
 
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS trade_exchanges (
     partner_id BIGINT,
     listing_token CHAR(32) NOT NULL,
     listing_revision INTEGER NOT NULL,
-    payload TEXT NOT NULL,
+    payload MEDIUMTEXT NOT NULL,
     expires_at BIGINT NOT NULL,
     completed_at BIGINT,
     partner_name VARCHAR(80),
@@ -96,8 +96,8 @@ CREATE TABLE IF NOT EXISTS trade_plans (
     meet_time CHAR(5),
     place VARCHAR(120) NOT NULL DEFAULT '',
     note VARCHAR(220) NOT NULL DEFAULT '',
-    give TEXT NOT NULL,
-    want TEXT NOT NULL,
+    give MEDIUMTEXT NOT NULL,
+    want MEDIUMTEXT NOT NULL,
     status VARCHAR(10) NOT NULL DEFAULT 'planned',
     reflect_listing INTEGER,
     peer_reflect_listing INTEGER,

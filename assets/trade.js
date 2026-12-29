@@ -86,10 +86,10 @@ function mountTrade(view) {
   if (!document.__tradePhotoGuard) {
     document.__tradePhotoGuard = true;
     document.addEventListener('contextmenu', event => {
-      if (event.target.closest('.trade-matrix-photo-btn, .photo-viewer')) event.preventDefault();
+      if (!event.target.matches('.export-original') && event.target.closest('.trade-matrix-photo-btn, .photo-viewer')) event.preventDefault();
     });
     document.addEventListener('dragstart', event => {
-      if (event.target.closest('.trade-matrix-photo, .photo-viewer-img')) event.preventDefault();
+      if (!event.target.matches('.export-original') && event.target.closest('.trade-matrix-photo, .photo-viewer-img')) event.preventDefault();
     });
   }
 
@@ -117,13 +117,14 @@ function mountTrade(view) {
     button.addEventListener('click', () => dialog.close());
     return button;
   }
-  function openPhotoViewer(src, alt, onClose) {
+  function openPhotoViewer(src, alt, onClose, exported = false) {
     // 写真の拡大表示（サイト内のオーバーレイ。別タブで生画像は開かない）
     const dialog = tradeElement('dialog', '', 'photo-viewer');
     dialog.setAttribute('aria-label', alt || '写真の拡大表示');
     const image = tradeElement('img', '', 'photo-viewer-img');
     image.alt = alt || '';
-    image.draggable = false;
+    if (exported) image.classList.add('export-original');
+    else image.draggable = false;
     image.addEventListener('error', () => {
       image.replaceWith(tradeElement('p', '写真を表示できませんでした。', 'photo-viewer-error'));
     }, { once: true });
@@ -197,7 +198,6 @@ function mountTrade(view) {
   function tradeError(err) {
     const messages = {
       trade_items_required: '譲または求に生写真を1種以上追加してください。',
-      trade_items_limit: '譲・求はそれぞれ30種まで選べます。',
       trade_overlap: '同じ生写真を譲と求の両方に入れることはできません。',
       trade_stock: '所持枚数が変わりました。一覧を更新してから譲の枚数を調整してください。',
       trade_changed: '別の画面で募集が変更されました。募集一覧を更新してください。',
@@ -487,11 +487,13 @@ function mountTrade(view) {
     const pager = tradeElement('div', '', 'export-pager');
     pager.append(prev, page, next);
     const enlarge = tradeButton('', () => {
-      if (urls[index]) openPhotoViewer(urls[index], preview.alt);
+      if (urls[index]) openPhotoViewer(urls[index], preview.alt, null, true);
     }, 'export-enlarge', 'zoom-in');
     enlarge.setAttribute('aria-label', '募集画像を拡大');
-    enlarge.prepend(preview);
-    frame.append(enlarge, pager);
+    preview.className = 'export-original';
+    const stage = tradeElement('div', '', 'export-stage');
+    stage.append(preview, enlarge);
+    frame.append(stage, pager, tradeElement('small', '画像を長押しして保存できます', 'muted'));
     const settings = {};
     function segment(key, label, choices, initial) {
       const row = tradeElement('div', '', 'export-segments');
@@ -544,8 +546,39 @@ function mountTrade(view) {
       }
     }, 'btn', 'arrow-up-right');
     const copy = tradeButton('募集文をコピー', () => copyTradeText(tradeSummary(listing, { forX: true })), 'btn ghost', 'link');
-    bar.append(share, download);
-    content.append(frame, options, details, hint, copy, bar);
+    const xNote = tradeElement('p', '', 'muted export-x-note');
+    xNote.setAttribute('role', 'status');
+    const compose = tradeElement('a', 'Xの投稿画面を開く ↗', 'btn');
+    compose.href = 'https://x.com/intent/post';
+    compose.target = '_blank';
+    compose.rel = 'noopener noreferrer';
+    const canSend = items => {
+      try { return !!navigator.share && !!navigator.canShare?.({ files: items }); }
+      catch { return false; }
+    };
+    const send = tradeButton('Xに投稿', async () => {
+      const file = files[index];
+      if (!file) return;
+      compose.hidden = true;
+      const native = canSend([file]);
+      try {
+        if (native) {
+          await navigator.share({ files: [file] });
+          return;
+        }
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]);
+        xNote.textContent = '画像をコピーしました。Xの投稿欄に貼り付けてください。';
+        compose.hidden = false;
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          xNote.textContent = '画像を長押し、または右クリックしてコピーし、Xの投稿欄に貼り付けてください。';
+          compose.hidden = false;
+        }
+      }
+    }, 'btn primary', 'arrow-up-right');
+    download.className = 'btn';
+    bar.append(download, send);
+    content.append(frame, options, details, hint, copy, share, xNote, compose, bar);
     const smallImages = new Map();
     let avatar = null, version = 0, index = 0;
     let files = [], urls = [];
@@ -553,6 +586,8 @@ function mountTrade(view) {
       for (const url of urls) URL.revokeObjectURL(url);
       urls = [];
       files = [];
+      send.disabled = compose.hidden = true;
+      xNote.textContent = '';
       enlarge.disabled = true;
       preview.removeAttribute('src');
       download.removeAttribute('href');
@@ -576,8 +611,13 @@ function mountTrade(view) {
       download.download = files[index].name;
       download.removeAttribute('aria-disabled');
       download.replaceChildren(photoIcons.create('download'), files.length > 1 ? 'この1枚を保存' : 'PNGを保存');
-      share.hidden = true;
-      try { share.hidden = !(navigator.share && navigator.canShare?.({ files })); } catch {}
+      send.disabled = false;
+      compose.hidden = true;
+      share.hidden = files.length < 2 || !canSend(files);
+      xNote.textContent = canSend([files[index]])
+        ? '表示中の1枚を共有します。共有先でXを選んでください。'
+        : '表示中の1枚をコピーして、Xに貼り付けられます。';
+      send.replaceChildren(photoIcons.create('arrow-up-right'), canSend([files[index]]) ? 'Xに共有' : 'X用にコピー');
       share.replaceChildren(photoIcons.create('arrow-up-right'), files.length > 1 ? '全ページ共有' : '共有');
     }
 
@@ -810,13 +850,12 @@ function mountTrade(view) {
         const label = (type === 'give' ? '譲' : '求') + 'の写真';
         return byKind ? tradePhotoTableByKind(subset, label, renderCell) : tradePhotoTable(tradePhotoGroups(subset), label, renderCell);
       };
-      // 一覧では、一致した写真を先頭に表の4行（衣装またはメンバーの行）までを見せ、残りは「ほか N種」に畳む。
-      // 1行だけ隠すのは手間が増えるだけなので、5行までは全部出す。自分・共有・詳細の画面では全部出す
-      const ROW_LIMIT = 4;
+      // 一覧と詳細は譲・求ごとに折り畳み、展開するまで残りの表を組み立てない。
+      const ROW_LIMIT = detailView || sharedView ? 8 : 3;
       const totalRows = groups.reduce((sum, [, rows]) => sum + rows.size, 0);
       const shown = [];
       const folded = [];
-      if (!own && !sharedView && totalRows > ROW_LIMIT + 1) {
+      if (totalRows > ROW_LIMIT) {
         let budget = ROW_LIMIT;
         for (const [heading, rows] of groups) {
           const entries = [...rows];
@@ -828,12 +867,19 @@ function mountTrade(view) {
       side.append(renderGroups(shown));
       if (folded.length) {
         const foldedCount = folded.reduce((sum, [, rows]) => sum + [...rows.values()].reduce((n, list) => n + list.length, 0), 0);
-        const key = listing.token + ':' + type;
+        const key = ROW_LIMIT + ':' + listing.token + ':' + type;
         const details = tradeElement('details', '', 'trade-more-photos');
         details.open = expandedListings.has(key);
-        details.append(tradeElement('summary', 'ほか ' + foldedCount + '種'), renderGroups(folded));
+        const summary = tradeElement('summary');
+        details.append(summary);
+        const refresh = () => {
+          summary.textContent = details.open ? '折りたたむ' : '残り' + foldedCount + '種を表示';
+          if (details.open && !summary.nextElementSibling) details.append(renderGroups(folded));
+        };
+        refresh();
         details.addEventListener('toggle', () => {
           if (!details.isConnected) return;
+          refresh();
           if (details.open) expandedListings.add(key);
           else expandedListings.delete(key);
         });
@@ -1032,7 +1078,7 @@ function mountTrade(view) {
     const matchToggle = $('#trade-match-toggle');
     matchToggle.hidden = sharedView || detailView || $('#trade-mutual').disabled;
     matchToggle.setAttribute('aria-pressed', String($('#trade-mutual').checked || $('#trade-mutual-only').checked));
-    matchToggle.textContent = $('#trade-mutual-only').checked ? '双方一致だけ' : '一致候補だけ';
+    matchToggle.replaceChildren(photoIcons.create('check'), $('#trade-mutual-only').checked ? '双方一致だけ' : '一致候補だけ');
     const shortcuts = $('#trade-shortcuts');
     shortcuts.hidden = sharedView || detailView;
     const method = mode === 'live' && date && date === board.today ? 'today' : mode;
@@ -1215,7 +1261,7 @@ function mountTrade(view) {
     const row = tradeElement('div', '', 'photo-quantity');
     let value;
     const minus = tradeButton('', () => set(value - 1), '', 'minus');
-    const number = tradeButton('', () => openTenkey(value, set, min, max), 'photo-quantity-number');
+    const number = tradeButton('', () => openTenkey(value, set, min, max, 10), 'photo-quantity-number');
     const plus = tradeButton('', () => set(value + 1), '', 'plus');
     minus.setAttribute('aria-label', label + 'を1枚減らす');
     plus.setAttribute('aria-label', label + 'を1枚増やす');
@@ -1237,7 +1283,7 @@ function mountTrade(view) {
     const id = Number(card.catalog_id);
     const current = draft.give.get(id);
     const owned = Number(card.quantity);
-    const max = Math.min(99, owned);
+    const max = owned;
     const { dialog, content, status } = exchangeDialog('譲る枚数を選択');
     status.textContent = photoLabel(card);
     const summary = tradeElement('p', '', 'give-remainder');
@@ -1316,8 +1362,6 @@ function mountTrade(view) {
       seen.add(id);
       return true;
     });
-    const limit = 30 - draft.want.size;
-    if (!limit) return toast('求める写真は30種までです');
     if (!available.length) return toast('新しく追加できる写真はありません');
     const { dialog, content, status } = exchangeDialog(title);
     dialog.classList.add('trade-photo-source');
@@ -1334,7 +1378,6 @@ function mountTrade(view) {
         for (const c of cards) picked.delete(Number(c.catalog_id));
       } else {
         for (const c of cards) {
-          if (picked.size >= limit) break;
           picked.set(Number(c.catalog_id), c);
         }
       }
@@ -1343,7 +1386,7 @@ function mountTrade(view) {
     const apply = tradeButton('', () => {
       for (const [id, card] of picked) {
         const { member_name, kind_name, pose } = card;
-        draft.want.set(id, { catalog_id: id, member_name, kind_name, pose, quantity: Math.min(99, Number(card.quantity) || 1) });
+        draft.want.set(id, { catalog_id: id, member_name, kind_name, pose, quantity: Number(card.quantity) || 1 });
       }
       dialog.close();
       $('#trade-form-error').textContent = '';
@@ -1357,14 +1400,13 @@ function mountTrade(view) {
       bulk.textContent = cards.length && cards.every(c => picked.has(Number(c.catalog_id))) ? '選択を解除' : '表示中を選択';
       apply.disabled = !picked.size;
       apply.textContent = picked.size ? picked.size + '種を求めるリストに追加' : 'ポーズを選んでください';
-      status.textContent = '候補 ' + cards.length + '種　・　選択 ' + picked.size + ' / ' + limit + '種';
+      status.textContent = '候補 ' + cards.length + '種　・　選択 ' + picked.size + '種';
     }
     function draw() {
       results.replaceChildren(photoChoices(matches(), title, card => {
         const id = Number(card.catalog_id);
         const button = tradeButton('', () => {
           if (picked.has(id)) picked.delete(id);
-          else if (picked.size === limit) return toast('求める写真は合計30種までです');
           else picked.set(id, card);
           choiceState(button, card, picked.has(id));
           sync();
@@ -1393,19 +1435,16 @@ function mountTrade(view) {
   }
 
   $('#give-add-duplicates').addEventListener('click', () => {
-    const cards = visibleGiveCards().slice(0, 80).filter(card => card.quantity > 1 && !draft.want.has(Number(card.catalog_id)));
-    let limited = 0;
+    const cards = visibleGiveCards().filter(card => card.quantity > 1 && !draft.want.has(Number(card.catalog_id)));
     for (const card of cards) {
       const id = Number(card.catalog_id);
       const current = draft.give.get(id);
-      const desired = Math.min(99, Number(card.quantity) - 1);
-      if (!current && draft.give.size >= 30) { limited++; continue; }
+      const desired = Number(card.quantity) - 1;
       if (current) current.quantity = Math.max(Number(current.quantity), desired);
       else draft.give.set(id, { ...card, catalog_id: id, quantity: desired });
     }
     renderPicked('give');
-    if (limited) showTradeFormError('譲る写真は30種までです。検索して追加してください。', { reveal: false });
-    else $('#trade-form-error').textContent = '';
+    $('#trade-form-error').textContent = '';
   });
 
   /* 「寄せ」: 1枚以上持っている衣装で、まだ無いポーズを求に入れる。コンプ間近（残り少ない）衣装から順に */
@@ -1452,9 +1491,17 @@ function mountTrade(view) {
     const results = visibleGiveCards();
     choiceCells.give.clear();
     $('#give-add-duplicates').disabled = !results.some(card => card.quantity > 1 && !draft.want.has(Number(card.catalog_id)));
-    if (results.length) options.append(pickerMatrix(results.slice(0, 80), 'give'));
+    let cursor = 0;
+    const more = tradeButton('続きを表示', appendPage, 'btn');
+    function appendPage() {
+      more.remove();
+      options.append(pickerMatrix(results.slice(cursor, cursor + 80), 'give'));
+      cursor += 80;
+      if (cursor < results.length) options.append(more);
+    }
+    if (results.length) appendPage();
     if (!results.length) options.textContent = duplicates ? '該当するダブりがありません。チェックを外すと全所持写真を探せます。' : '該当する所持写真がありません。';
-    if (results.length > 80) options.append(tradeElement('p', '候補が多いため、メンバーや衣装名で絞り込んでください。', 'trade-hint muted'));
+    $('#give-add-duplicates').textContent = results.length > 80 ? '検索結果全体から1枚ずつ残して追加' : '1枚ずつ残して追加';
     renderPicked('give');
   }
   function renderTradeReviewSummary() {
@@ -1539,7 +1586,7 @@ function mountTrade(view) {
         showAmount();
         renderTradeReviewSummary();
         saveTradeDraft();
-      }, 1, 99), 'selected-amount');
+      }, 1, Infinity, 10), 'selected-amount');
       function showAmount() {
         amount.textContent = card.quantity + '枚';
         amount.setAttribute('aria-label', label + 'の希望枚数 ' + card.quantity + '枚を変更');
@@ -1570,8 +1617,8 @@ function mountTrade(view) {
   function pickTradePhoto(side, card, quantity = 1) {
     const id = Number(card.catalog_id);
     if (draft[side].has(id)) return false;
-    if (draft[side].size >= 30 || draft[side === 'give' ? 'want' : 'give'].has(id)) {
-      showTradeFormError('譲・求にダブりがないよう、それぞれ30種まで選んでください。', { reveal: false });
+    if (draft[side === 'give' ? 'want' : 'give'].has(id)) {
+      showTradeFormError('同じ写真を譲る側と求める側の両方には選べません。', { reveal: false });
       return false;
     }
     $('#trade-form-error').textContent = '';
@@ -2572,11 +2619,18 @@ function mountTrade(view) {
       button.addEventListener('click', () => { dialog.close(); run(); });
       list.append(button);
     };
-    if (state.user && !sharedView) option('写真を選んで交換', '募集なしで、渡す・受け取る写真をその場で選んでQRを作ります', () => startQuickExchange(), 'images');
-    option('QRで交換', state.user && !sharedView ? '公開中の募集や交換予定の内容で、自分のQRコードを出します' : '自分のQRコードを相手に読み取ってもらいます', startQrExchange, 'qr-code');
-    option('QRコードを読み取る', '相手のQRコードをカメラで読み取ります', openQrScanner, 'camera');
-    if (state.user && !sharedView) option('コードで交換', '相手のQRに表示された8桁の番号を入力します', chooseCodeRole, 'key-round');
-    if (state.user && !sharedView) option('手動で反映', '相手が櫻フォトを使っていないときに、自分の所持だけに反映します', startManualExchange, 'check');
+    const local = state.user && !sharedView;
+    const group = text => list.append(tradeElement('h3', text, 'exchange-group'));
+    group('自分が見せる');
+    option('QR・8桁コードを表示', local ? (board.own ? '交換予定や募集から選ぶ' : '交換予定や写真から選ぶ') : '相手に読み取ってもらう', startQrExchange, 'qr-code');
+    if (local && board.own) option('その場で写真を選ぶ', '渡す・受け取る写真からQRを作る', () => startQuickExchange(), 'images');
+    group('相手のコードを使う');
+    option('QRを読み取る', 'カメラでスキャン', openQrScanner, 'camera');
+    if (local) {
+      option('8桁のコードを入力', 'カメラを使わずにつなぐ', showEnterCode, 'key-round');
+      group('相手がアプリを使っていないとき');
+      option('自分の所持だけ更新', '交換した写真を手動で記録', () => startManualExchange(), 'check');
+    }
     content.append(list);
   }
   /** 手動: 募集があればその内容から、無ければ写真を選んで、自分の所持だけに反映する */
@@ -2612,7 +2666,7 @@ function mountTrade(view) {
       button.addEventListener('click', () => { dialog.close(); showPlanQr(plan); });
       list.append(button);
     }
-    content.append(list, tradeButton('予定にない相手と交換する', () => { dialog.close(); qrWithoutPlan(); }, 'btn', 'plus'));
+    content.append(list, tradeButton(board.own ? '自分の募集から選ぶ' : '写真を選んで交換', () => { dialog.close(); qrWithoutPlan(); }, 'btn', 'plus'));
   }
   function qrWithoutPlan() {
     const own = board.own && availableListing(board.own);
@@ -2683,32 +2737,13 @@ function mountTrade(view) {
     });
     return input;
   }
-  /* コードで交換: ふたりとも「入力する側」を選ぶとつながらないので、先にどちらの役かを選んでもらう。
-     コードを出す側は、QR と同じ画面（QR の下に8桁のコード）を開く */
-  function chooseCodeRole() {
-    const { dialog, content } = exchangeDialog('コードで交換');
-    content.append(tradeElement('p', 'ひとりがコードを表示し、もうひとりがそのコードを入力します。どちらか一方を選んでください。', 'muted'));
-    const list = tradeElement('div', '', 'trade-qr-plans');
-    for (const [title, detail, icon, run] of [
-      ['コードを表示する', '自分の8桁のコードを相手に伝えます', 'qr-code', () => { if (boardLoaded) startQrExchange(); else toast('募集を読み込めていません'); }],
-      ['相手のコードを入力する', '相手の画面に出ている8桁の番号を入力します', 'key-round', showEnterCode],
-    ]) {
-      const button = tradeElement('button', '', 'trade-qr-plan trade-method');
-      button.type = 'button';
-      const glyph = photoIcons.create(icon);
-      button.append(glyph, tradeElement('strong', title), tradeElement('span', detail, 'muted'));
-      button.addEventListener('click', () => { dialog.close(); run(); });
-      list.append(button);
-    }
-    content.append(list);
-  }
+  // 8桁の番号は相手のQRの下に表示される。
   function showEnterCode() {
     const { dialog, content, status } = exchangeDialog('コードで交換');
     const lead = tradeElement('p', '相手の画面に出ている8桁の番号を入力してください。', 'muted');
     const codeInput = codeField(8, '交換コード（8桁）');
     content.append(lead, codeInput);
-    // 相手もこの入力画面を開いていると、どちらにもコードが出ずにつながらない
-    content.append(tradeElement('p', '相手の画面にも入力欄が出ている場合は、どちらか一方が「コードを表示する」を選んでください。', 'muted trade-hint'),
+    content.append(
       tradeButton('自分がコードを表示する', () => { dialog.close(); startQrExchange(); }, 'trade-panel-link', 'qr-code'),
       tradeButton('QRコードをカメラで読み取る', () => { dialog.close(); openQrScanner(); }, 'trade-panel-link', 'camera'));
     codeInput.focus();
@@ -3799,7 +3834,7 @@ function mountTrade(view) {
     const reserved = new Map();
     const availableOf = card => Math.max(0,
       Number(stock.get(Number(card.catalog_id))?.quantity || 0) - (reserved.get(Number(card.catalog_id)) || 0));
-    const maxFor = (side, card) => side === 'give' ? Math.min(99, availableOf(card)) : 99;
+    const maxFor = (side, card) => side === 'give' ? availableOf(card) : Infinity;
     const candidateBoxes = {};
     const candidateStatus = {};
     const selectedBoxes = {};
@@ -3966,7 +4001,6 @@ function mountTrade(view) {
         const button = tradeButton('', () => {
           if (selected[side].has(id)) selected[side].delete(id);
           else {
-            if (selected[side].size >= 30) { note.textContent = 'それぞれ30種までです。'; return; }
             if (selected[side === 'give' ? 'want' : 'give'].has(id)) { note.textContent = '同じ写真を渡す側と受け取る側の両方には選べません。'; return; }
             const { member_name, kind_name, pose } = card;
             selected[side].set(id, { catalog_id: id, member_name, kind_name, pose, quantity: 1 });
@@ -4025,8 +4059,8 @@ function mountTrade(view) {
               const button = tradeButton(owned ? '選択' : '登録', async () => {
                 if (saving) return;
                 const previous = selected.give.get(id)?.quantity || 0;
-                if (selected.want.has(id) || (!previous && selected.give.size >= 30)) {
-                  picker.status.textContent = '受け取る写真と重複せず、30種以内で選んでください。';
+                if (selected.want.has(id)) {
+                  picker.status.textContent = '受け取る写真と重複しないように選んでください。';
                   return;
                 }
                 if (!owned) {

@@ -1540,16 +1540,17 @@ function downscaleCanvas(src, maxLong) {
   c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
-/** Drive用。長辺は1024pxまでとし、WebP優先で軽く圧縮する。 */
+/** Drive保存用。判定用の画像には適用しない。 */
 async function makeStorageBlob(srcCanvas) {
-  const blob = await encodeSmart(downscaleCanvas(srcCanvas, 1024), 0.55);
+  const high = highQualityPhotos();
+  const blob = await encodeSmart(downscaleCanvas(srcCanvas, high ? 1600 : 1024), high ? 0.80 : 0.55);
   if (!blob?.size) throw new Error('画像を保存用に変換できませんでした。');
   return blob;
 }
 async function storageBlobFromFile(file) {
   const url = URL.createObjectURL(file);
   try {
-    return await makeStorageBlob(makeMasterCanvas(await loadImg(url), 1024));
+    return await makeStorageBlob(makeMasterCanvas(await loadImg(url), highQualityPhotos() ? 1600 : 1024));
   } finally {
     URL.revokeObjectURL(url);
   }

@@ -303,13 +303,13 @@ function exchange_partner_name(PDO $pdo, int $uid): string {
 /** pool（写真と上限枚数）の中から、選んだ写真と枚数だけを残す */
 function exchange_pick($input, array $pool): array {
     if ($input === null) return [];
-    if (!is_array($input) || count($input) > 30) json_out(['error' => 'invalid_trade'], 400);
+    if (!is_array($input)) json_out(['error' => 'invalid_trade'], 400);
     $byId = [];
     foreach ($pool as $card) $byId[(int)$card['catalog_id']] = $card;
     $chosen = [];
     foreach ($input as $item) {
         $id = filter_var($item['catalog_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $qty = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 99]]);
+        $qty = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
         if (!$id || !$qty || isset($chosen[$id]) || !isset($byId[$id]) || $qty > (int)$byId[$id]['quantity']) {
             json_out(['error' => 'invalid_trade'], 400);
         }

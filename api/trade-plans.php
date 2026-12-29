@@ -38,8 +38,8 @@ function ensure_trade_plans_table(PDO $pdo): void {
         meet_time CHAR(5),
         place VARCHAR(120) NOT NULL DEFAULT '',
         note VARCHAR(220) NOT NULL DEFAULT '',
-        give TEXT NOT NULL,
-        want TEXT NOT NULL,
+        give MEDIUMTEXT NOT NULL,
+        want MEDIUMTEXT NOT NULL,
         status VARCHAR(10) NOT NULL DEFAULT 'planned',
         exchange_token CHAR(32),
         shipped_at BIGINT,
@@ -308,8 +308,8 @@ function decrement_listing(PDO $pdo, int $uid, array $giveSel, array $wantSel): 
         ->execute([json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), time(), $uid]);
     $remainingIds = array_column($payload['give'], 'catalog_id');
     $prune = 'DELETE FROM trade_listing_images WHERE listing_token = ?';
-    if ($remainingIds) $prune .= ' AND catalog_id NOT IN (' . implode(', ', array_fill(0, count($remainingIds), '?')) . ')';
-    $pdo->prepare($prune)->execute([$token, ...$remainingIds]);
+    if ($remainingIds) $prune .= ' AND catalog_id NOT IN (' . implode(', ', array_map('intval', $remainingIds)) . ')';
+    $pdo->prepare($prune)->execute([$token]);
 }
 
 /**

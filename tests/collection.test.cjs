@@ -798,3 +798,27 @@ test('受け取り・発送の取り消しでも二重に差し引かず、反�
   assert.deepEqual(await stock(), { 1: 1, 2: 2, 3: 2 });
   assert.equal((await current()).give[0].quantity, 2);
 }));
+
+test('大きな募集も譲・求を省略せず保存し、所持枚数は検証する', () => withCatalog(async deps => {
+  const { post, listing, current, token } = await tradeFixture(deps);
+  deps.setup(['-r', `require $argv[1];
+    $db = db();
+    $db->beginTransaction();
+    for ($id = 4; $id <= 1203; $id++) {
+      $db->exec("INSERT INTO kinds VALUES ($id, '衣装$id')");
+      $db->exec("INSERT INTO catalog VALUES ($id, 1, $id, 'ヨリ')");
+      if ($id < 604) $db->exec("INSERT INTO holdings (user_id,catalog_id,quantity) VALUES (1,$id,200)");
+    }
+    $db->commit();`, join(deps.photos, 'api/bootstrap.php')]);
+  const side = start => Array.from({ length: 600 }, (_, i) => ({ catalog_id: start + i, quantity: 150 }));
+  const data = { ...listing, token, revision: 1, give: side(4), want: side(604) };
+  assert.equal((await post(data)).status, 200);
+  const result = await current();
+  for (const key of ['give', 'want']) {
+    assert.equal(result[key].length, 600);
+    assert.equal(result[key][599].quantity, 150);
+    assert.equal(Number(result[key][599].catalog_id), data[key][599].catalog_id);
+  }
+  data.give[0].quantity = 201;
+  assert.equal((await post({ ...data, revision: 2 })).data.error, 'trade_stock');
+}));
