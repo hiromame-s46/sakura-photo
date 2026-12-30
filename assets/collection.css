@@ -1,0 +1,133 @@
+/* 所持枚数は見出しにまとめ、絞り込みに使える集計だけを同じ形で並べる。 */
+#home-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.collection-heading .collection-total {
+  min-height: 0;
+  margin: 0;
+  padding: 5px 12px;
+  align-items: baseline;
+  line-height: 1.3;
+  border-radius: var(--radius-full);
+  box-shadow: none;
+}
+.collection-heading .collection-total small:first-child { flex: none; }
+.collection-heading .collection-total strong { font-size: var(--fs-body); }
+.is-empty-collection .collection-total { display: none; }
+#home-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(5px, 2vw, 10px);
+}
+#home-stats .collection-stat {
+  padding: 10px clamp(4px, 2vw, 12px);
+  align-content: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: var(--radius-container);
+}
+#home-stats .collection-stat small:first-child { margin-bottom: 4px; }
+#home-stats .collection-stat[aria-pressed="true"] strong::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: .25em; vertical-align: middle; background: currentColor; mask: var(--check-icon) center / contain no-repeat; font-size: .72em; }
+#home-view-toggle button { min-height: 44px; }
+
+/* 特殊ポーズで横スクロールする場合にも衣装名を残す。 */
+#matrix-result .pose-matrix th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-background-card);
+  box-shadow: 1px 0 var(--color-border);
+}
+#matrix-result .matrix-scroll[tabindex] {
+  max-height: 60dvh;
+  scroll-padding-top: 44px;
+}
+#matrix-result .matrix-scroll[tabindex] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-background-body);
+}
+#matrix-result .matrix-scroll[tabindex] thead th:first-child { z-index: 3; }
+
+.photos-app .bottom-tabbar .tab-btn[hidden] { display: none; }
+#trade-shortcuts:not([hidden]) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-block: 12px;
+}
+#trade-shortcuts button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 8px 2px;
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--fs-sub);
+  font-weight: 600;
+  border: 1px solid var(--color-border);
+  border-radius: 24px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+#trade-shortcuts button[aria-pressed=true] {
+  color: var(--color-text-accent);
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+#trade-shortcuts button:active { opacity: .7; }
+#trade-filter-panel .btn { min-height: 44px; }
+#trade-filter-panel #trade-filter-close { min-width: 44px; min-height: 44px; }
+#trade-shortcuts { margin-block: 0; }
+#trade-panel-tiles:not(.has-listing) #trade-compose svg { stroke: var(--color-on-accent); }
+@media (max-width: 350px) {
+  #trade-panel-tiles .btn { padding-inline: 1px; }
+  .collection-heading .collection-total { flex-shrink: 0; padding-inline: 7px; }
+  #home-title { font-size: var(--fs-title3); }
+}
+
+#trade-match-toggle:not([hidden]) {
+  min-height: 44px;
+  padding-inline: 10px;
+  font-size: var(--fs-caption);
+  color: var(--color-text-accent);
+  background: var(--color-background-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+}
+#trade-match-toggle[aria-pressed=true] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+#trade-match-toggle .photo-icon {
+  display:inline-block; vertical-align:middle; width:18px; height:18px;
+  margin-right:5px; border:1.5px solid var(--color-text-accent); border-radius:50%;
+  box-sizing:border-box; color:transparent; padding:1px;
+}
+#trade-match-toggle[aria-pressed=true] .photo-icon {
+  color:var(--color-on-accent); background:var(--color-accent);
+}
+.trade-board-heading:has(#trade-match-toggle:not([hidden])) { flex-wrap: wrap; gap: 6px; align-items: center; }
+@media (max-width: 375px) {
+  #home-stats .collection-stat { padding-inline: 3px; }
+}
+
+.collection-heading { gap: 6px; }
+.collection-heading .home-wishes {
+  width: 40px; height: 40px; flex: none; display: grid; place-items: center;
+  border-radius: 50%; background: var(--color-background-card); box-shadow: var(--photo-ring); color: var(--color-text-accent);
+}
+.collection-heading .home-wishes svg { width: 21px; height: 21px; }
+.collection-heading .home-wishes { order: 1; }
+@media (max-width: 370px) {
+  .collection-heading .collection-total small:first-child { display: none; }
+  .collection-heading .home-wishes { width: 36px; height: 36px; }
+}

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 600" width="640" height="600">
+  <title>桜のレンズのインスタントカメラ</title>
+  <defs>
+    <linearGradient id="shell" x2=".18" y2="1">
+      <stop stop-color="#fff"/><stop offset=".17" stop-color="#fffbef"/><stop offset=".63" stop-color="#ffeadd"/><stop offset="1" stop-color="#ffb9ad"/>
+    </linearGradient>
+    <linearGradient id="rose" x2=".29" y2=".98">
+      <stop stop-color="#ff94ad"/><stop offset=".47" stop-color="#ff7292"/><stop offset=".91" stop-color="#ec3e72"/><stop offset="1" stop-color="#c8255a"/>
+    </linearGradient>
+    <linearGradient id="edge" x1=".34" x2=".45" y2="1">
+      <stop stop-color="#ffabb5"/><stop offset=".76" stop-color="#d93973"/><stop offset="1" stop-color="#a51653"/>
+    </linearGradient>
+    <linearGradient id="metal" x1=".28" x2=".62" y2=".97">
+      <stop stop-color="#fff"/><stop offset=".35" stop-color="#fff1cf"/><stop offset=".72" stop-color="#ffc681"/><stop offset="1" stop-color="#e58a6c"/>
+    </linearGradient>
+    <linearGradient id="amber" x2=".35" y2="1">
+      <stop stop-color="#fff2b5"/><stop offset=".65" stop-color="#ffba44"/><stop offset="1" stop-color="#f58024"/>
+    </linearGradient>
+    <linearGradient id="screen" x2=".25" y2="1">
+      <stop stop-color="#90dacf"/><stop offset=".5" stop-color="#e5fff3"/><stop offset="1" stop-color="#a2e7ed"/>
+    </linearGradient>
+    <linearGradient id="petal" x1=".35" x2=".65" y2="1">
+      <stop stop-color="#fff9f6"/><stop offset=".38" stop-color="#ffbecd"/><stop offset="1" stop-color="#ff578a"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".58" cy=".84" r=".92">
+      <stop stop-color="#fc80aa"/><stop offset=".38" stop-color="#b563a7"/><stop offset=".7" stop-color="#51397d"/><stop offset=".96" stop-color="#251939"/>
+    </radialGradient>
+    <linearGradient id="gloss" x1=".3" y1="0" x2=".65" y2=".98">
+      <stop stop-color="#eee8ff"/><stop offset=".5" stop-color="#ddd4ff" stop-opacity=".25"/><stop offset="1" stop-color="#fee2ff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="blush">
+      <stop stop-color="#ff7192"/><stop offset=".52" stop-color="#ff91a6" stop-opacity=".9"/><stop offset="1" stop-color="#ff7d96" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="foot" x2=".3" y2="1">
+      <stop stop-color="#991a4d"/><stop offset=".6" stop-color="#fe5c79"/><stop offset="1" stop-color="#c02254"/>
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop stop-color="#771e53" stop-opacity=".41"/><stop offset=".78" stop-color="#771e53" stop-opacity=".21"/><stop offset="1" stop-color="#771e53" stop-opacity="0"/>
+    </radialGradient>
+    <path id="sakura" d="M0 8C-17 2-34-24-27-45Q-23-59-9-58Q-6-58 0-51Q6-58 9-58Q23-59 27-45C34-24 17 2 0 8Z" fill="url(#petal)"/>
+    <path id="star" d="M0-20C3-6 5-3 17 0C5 3 3 6 0 20C-3 6-5 3-17 0C-5-3-3-6 0-20Z"/>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- Small rocking shoes and wrist strap -->
+    <g fill="url(#foot)">
+      <rect x="154" y="474" width="93" height="92" rx="43" transform="rotate(20 200 520)"/>
+      <rect x="393" y="474" width="93" height="92" rx="43" transform="rotate(-20 440 520)"/>
+    </g>
+    <g fill="none">
+      <path d="M562 295C670 263 619 447 548 478" stroke="#bc2d5f" stroke-width="25"/>
+      <path d="M561 291C662 260 618 431 547 471" stroke="#ff91a7" stroke-width="18"/>
+      <path d="M576 286C643 283 617 418 548 466" stroke="#ffd1c5" stroke-width="4" stroke-dasharray="9 11"/>
+    </g>
+    <!-- Shutter, top plate and a slot for a separate moving print -->
+    <rect x="103" y="155" width="90" height="59" rx="24" fill="#d77743"/>
+    <rect x="103" y="148" width="90" height="53" rx="24" fill="url(#amber)"/>
+    <path d="M118 165Q122 157 139 157H163" fill="none" stroke="#fff4c6" stroke-width="6"/>
+    <rect x="211" y="162" width="277" height="68" rx="32" fill="#e8948b"/>
+    <rect x="214" y="160" width="270" height="67" rx="31" fill="url(#shell)"/>
+    <rect x="55" y="184" width="522" height="342" rx="91" fill="url(#edge)"/>
+    <rect x="49" y="182" width="521" height="331" rx="88" fill="url(#rose)"/>
+    <path fill="#eb6581" d="M49 349V267Q49 183 139 183H482Q570 183 570 271V341C411 386 242 395 49 372Z"/>
+    <path fill="url(#shell)" d="M49 349V266Q49 177 139 177H482Q570 177 570 268V333C413 367 229 383 49 365Z"/>
+    <path d="M58 292V264Q58 186 138 186H192M505 190Q555 200 561 252" fill="none" stroke="#fff" stroke-width="7" opacity=".9"/>
+    <rect x="218" y="181" width="255" height="15" rx="7.5" fill="#da8988"/>
+    <rect x="222" y="181" width="247" height="11" rx="5.5" fill="#491c3b"/>
+    <path d="M61 384V418Q61 451 81 472" fill="none" stroke="#ffb2b5" stroke-width="8"/>
+    <path d="M111 493Q129 502 169 502H302" fill="none" stroke="#ffb4b5" stroke-width="5" opacity=".62"/>
+    <!-- Enamel viewfinder and little status light -->
+    <rect x="88" y="214" width="111" height="56" rx="20" fill="#e9b4aa"/>
+    <rect x="88" y="210" width="111" height="55" rx="20" fill="url(#metal)"/>
+    <rect x="96" y="216" width="94" height="40" rx="14" fill="#623859"/>
+    <rect x="100" y="220" width="86" height="33" rx="11" fill="url(#screen)"/>
+    <path d="M115 227V245M129 227V245M143 227V245M157 227V245M171 227V245" fill="none" stroke="white" stroke-width="5" opacity=".83"/>
+    <circle cx="230" cy="236" r="13" fill="#f6bfa1"/>
+    <circle cx="230" cy="234" r="11" fill="url(#amber)"/>
+    <circle cx="227" cy="230" r="3.8" fill="white"/>
+    <!-- Blush and a curved smile, eyes are animated separately -->
+    <ellipse cx="101" cy="340" rx="36" ry="17" fill="url(#blush)"/>
+    <ellipse cx="245" cy="340" rx="36" ry="17" fill="url(#blush)"/>
+    <path d="M156 335C161 356 185 356 190 335" fill="none" stroke="#612539" stroke-width="9"/>
+    <path d="M97 403H213" fill="none" stroke="#dd3867" stroke-width="15"/>
+    <path d="M97 402H129" stroke="#fff0c1" stroke-width="12"/>
+    <path d="M139 402H171" stroke="#ffc255" stroke-width="12"/>
+    <path d="M181 402H213" stroke="#95e6dc" stroke-width="12"/>
+    <!-- Warm concentric ceramic rings, a glass lens and a five-petal iris -->
+    <circle cx="421" cy="379" r="160" fill="url(#shade)"/>
+    <circle cx="416" cy="362" r="138" fill="#b04566"/>
+    <circle cx="411" cy="355" r="139" fill="url(#metal)"/>
+    <circle cx="405" cy="346" r="137" fill="url(#shell)"/>
+    <path d="M285 303A128 128 0 0 1 445 224" stroke="white" fill="none" stroke-width="9"/>
+    <circle cx="405" cy="346" r="116" fill="#e6a597"/>
+    <circle cx="405" cy="349" r="113" fill="#552848"/>
+    <circle cx="405" cy="350" r="105" fill="#35213e" stroke="#985a80" stroke-width="5" stroke-dasharray="2 9"/>
+    <circle cx="405" cy="350" r="95" fill="url(#glass)"/>
+    <path d="M345 411A88 88 0 0 0 478 390" stroke="#ffc4db" opacity=".56" fill="none" stroke-width="5"/>
+    <g transform="translate(405 350) rotate(15)">
+      <use href="#sakura"/><use href="#sakura" transform="rotate(72)"/><use href="#sakura" transform="rotate(144)"/>
+      <use href="#sakura" transform="rotate(216)"/><use href="#sakura" transform="rotate(288)"/>
+      <circle r="15.5" fill="url(#amber)"/><circle r="6" fill="#fff7ca"/>
+    </g>
+    <path d="M316 353A91 91 0 0 1 490 318Q384 303 316 385Z" fill="url(#gloss)" opacity=".8"/>
+    <path d="M335 305Q346 285 372 276" fill="none" stroke="#fffefb" stroke-width="11"/>
+    <circle cx="327" cy="328" r="6.5" fill="white"/>
+    <use href="#star" transform="translate(470 371) scale(.8)" fill="#fffddf"/>
+    <use href="#star" transform="translate(457 392) scale(.36)" fill="white"/>
+    <use href="#star" transform="translate(64 104)" fill="#ffc347"/>
+    <use href="#star" transform="translate(551 118) scale(1.38)" fill="#ff709e"/>
+    <use href="#star" transform="translate(583 157) scale(.75)" fill="#ffb942"/>
+    <use href="#star" transform="translate(21 397) scale(.81)" fill="#ff92ac"/>
+  </g>
+</svg>

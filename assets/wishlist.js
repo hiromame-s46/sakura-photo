@@ -21,8 +21,7 @@ function mountWishlist(view) {
   function wishButton(label, icon, onClick, className = 'btn') {
     const button = wishNode('button', '', className);
     button.type = 'button';
-    const symbol = wishNode('i');
-    symbol.setAttribute('data-lucide', icon);
+    const symbol = photoIcons.create(icon);
     button.append(symbol, document.createTextNode(label));
     button.addEventListener('click', onClick);
     return button;
@@ -64,7 +63,7 @@ function mountWishlist(view) {
       const empty = wishNode('div', '', 'empty-panel');
       const icon = wishNode('span', '', 'empty-icon');
       icon.setAttribute('aria-hidden', 'true');
-      icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg>';
+      icon.append(photoIcons.create('heart'));
       empty.append(
         icon,
         wishNode('p', '欲しい写真はまだありません'),
@@ -112,10 +111,11 @@ function mountWishlist(view) {
         const actions = wishNode('div', '', 'wish-actions');
         const link = wishNode('a', '', 'btn');
         link.href = 'trade?want=' + encodeURIComponent(photo.catalog_id);
-        const icon = wishNode('i');
-        icon.dataset.lucide = 'arrow-left-right';
+        const icon = photoIcons.create('arrow-left-right');
         link.append(icon, document.createTextNode('募集に使う'));
-        const remove = wishButton('外す', 'x', () => saveWish(photo.catalog_id, 0, photo), 'btn ghost');
+        const remove = wishButton('', 'x', () => saveWish(photo.catalog_id, 0, photo), 'btn ghost');
+        remove.classList.add('wish-remove');
+        remove.setAttribute('aria-label', photo.member_name + ' ' + photo.pose + 'を外す');
         remove.disabled = wishMutation;
         if (wishMutation) {
           link.removeAttribute('href');
@@ -127,7 +127,7 @@ function mountWishlist(view) {
       }
       list.append(row);
     }
-    if (window.lucide) lucide.createIcons();
+    photoIcons.refresh();
     if (wishFocusId != null && !wishMutation) {
       const input = [...list.querySelectorAll('.wish-row input')].find(node =>
         Number(node.closest('.wish-row')?.dataset.catalogId) === Number(wishFocusId));
@@ -140,10 +140,9 @@ function mountWishlist(view) {
       const added = wishlist.some(item => Number(item.catalog_id) === Number(button.dataset.catalogId));
       button.disabled = wishMutation || added;
       button.setAttribute('aria-pressed', String(added));
-      const label = button.lastChild;
-      if (label && label.nodeType === Node.TEXT_NODE) {
-        label.textContent = added ? button.dataset.pose + ' 追加済み' : button.dataset.pose;
-      }
+      button.replaceChildren(photoIcons.create(added ? 'check' : 'plus'), wishNode('span', button.dataset.pose));
+      button.setAttribute('aria-label', button.dataset.pose + (added ? '、欲しい写真に追加済み' : 'を欲しい写真に追加'));
+      button.title = added ? '追加済み' : '欲しい写真に追加';
     });
   }
   async function saveWish(id, quantity, photo) {
@@ -161,7 +160,7 @@ function mountWishlist(view) {
         else wishlist.push(next);
       } else if (index >= 0) wishlist.splice(index, 1);
       await cachePhotoList('wishlist', wishlist);
-      toast(quantity ? '欲しい写真を更新しました' : '欲しい写真から外しました', 'success');
+      toast(quantity ? (index < 0 ? '欲しい写真に追加しました' : '欲しい写真を更新しました') : '欲しい写真から外しました', 'success');
     } catch (err) { toast(friendlyError(err), 'error'); }
     finally {
       wishMutation = false;
@@ -196,7 +195,7 @@ function mountWishlist(view) {
         box.append(actions);
         results.append(box);
       }
-      if (window.lucide) lucide.createIcons();
+      photoIcons.refresh();
       syncWishCandidates();
     } catch (err) { if (version === wishSearchVersion) $('#wish-search-status').textContent = friendlyError(err); }
   }
@@ -221,6 +220,6 @@ function mountWishlist(view) {
     });
     panel.append(retry);
     $('#wish-list').replaceChildren(panel);
-    if (window.lucide) lucide.createIcons();
+    photoIcons.refresh();
   });
 }

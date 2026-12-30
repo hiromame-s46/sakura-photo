@@ -313,7 +313,7 @@ const photoUploads = (() => {
   function mount(view) {
     const root = view.$('#view-settings');
     root.classList.add('upload-page');
-    root.innerHTML = `<a href="settings" class="ax-backlink"><i data-lucide="chevron-left"></i>設定</a>
+    root.innerHTML = `<a href="settings" class="ax-backlink"><i data-photo-icon="chevron-left"></i>設定</a>
       <div class="page-heading"><h1>画像の保存状況</h1></div>
       <p class="upload-guide">ほかの画面に移っても保存は続きます。ブラウザを閉じた場合は、次に開くと再開します。</p>
       <div class="upload-list"></div>
@@ -321,7 +321,7 @@ const photoUploads = (() => {
       <div class="upload-links"><a class="btn primary" href="home">コレクションを見る</a><a class="btn" href="add">続けて追加</a></div>
       <p class="upload-guide">保存が終わるまで、この端末のブラウザデータを消さないでください。完了・取り消しの履歴は24時間表示します。</p>`;
     // 画面のアイコン置き換えは mount の前に済んでいるため、差し込んだ分はここで描く
-    if (window.lucide) lucide.createIcons();
+    photoIcons.refresh();
     const list = root.querySelector('.upload-list');
     const uid = state.user.id;
     const format = new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });

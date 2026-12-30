@@ -27,41 +27,88 @@ function mountSettings(view) {
     } catch (err) { toast(friendlyError(err), 'error'); }
     finally { renderOfflineSetting(); button.disabled = false; }
   });
-  /* メッセージの通知（トレードの相談に返事が来たら知らせる） */
-  async function renderPushSetting() {
-    const value = await pushState().catch(() => 'unsupported');
-    const note = $('#st-push-note');
-    $('#st-push-state').textContent = { on: 'オン', off: 'オフ', denied: '未許可', install: 'ホーム画面から', unsupported: '非対応' }[value];
-    $('#st-push').setAttribute('aria-pressed', String(value === 'on'));
-    const hint = value === 'install' ? pushErrorText({ code: 'push_install' })
-      : value === 'denied' ? pushErrorText({ code: 'push_denied' })
-      : value === 'on' ? 'トレードの相談にメッセージが届くと、この端末に通知します。通知に本文は表示されません。' : '';
-    note.textContent = hint;
-    note.classList.toggle('hidden', !hint);
-  }
-  $('#st-push').addEventListener('click', async event => {
-    const button = event.currentTarget;
-    const value = await pushState().catch(() => 'unsupported');
-    if (value === 'install' || value === 'denied' || value === 'unsupported') { renderPushSetting(); toast(pushErrorText({ code: 'push_' + (value === 'denied' ? 'denied' : value) })); return; }
-    button.disabled = true;
-    try {
-      if (value === 'on') { await disablePush(); toast('通知をオフにしました', 'success'); }
-      else { await enablePush(); toast('通知をオンにしました', 'success'); }
-    } catch (err) { toast(pushErrorText(err), 'error'); }
-    finally { button.disabled = false; renderPushSetting(); }
-  });
-  renderPushSetting();
   if (state.user?.photos_admin === true) {
     const admin = document.createElement('a');
     admin.href = 'admin.php';
     admin.className = 'st-row st-tap';
-    admin.innerHTML = '<span class="st-row-label">管理画面</span><i data-lucide="chevron-right"></i>';
+    admin.innerHTML = '<span class="st-row-label">管理画面</span><i data-photo-icon="chevron-right"></i>';
     $('#st-logout').before(admin);
     refreshPhotoIcons();
   }
   $('#st-guide').addEventListener('click', () => openPhotoGuide());
-  $('#st-trade-guide').addEventListener('click', () => $('#st-trade-guide-dialog').showModal());
-  $('#st-trade-guide-close').addEventListener('click', () => $('#st-trade-guide-dialog').close());
+  $('#st-trade-guide').addEventListener('click', () => openPhotoGuide('trade'));
+  const compact = $('#st-compact');
+  const progress = $('#compact-progress');
+  let running = false, stop = false;
+  async function compactPhotos() {
+    if (running) {
+      stop = true;
+      compact.disabled = true;
+      progress.textContent = '処理中の写真を確認してから停止します。';
+      return;
+    }
+    if (!hasPhotoDrive()) return toast('オンラインでGoogle Driveに接続してください。');
+    const owner = state.user.id;
+    if (!await confirmDialog('保存済みの所持写真をデフォルト画質（長辺1,024px）に圧縮します。元の画質には戻せません。原本は確認後にDriveのゴミ箱へ移します。必要な原本は事前に別の場所へ保存してください。', {danger:true, okLabel:'一括圧縮する'})) return;
+    running = true;
+    stop = false;
+    compact.classList.remove('hidden');
+    progress.classList.remove('hidden');
+    progress.textContent = '写真を確認しています…';
+    let done = 0, count = 0, kept = 0, bytes = 0;
+    const request = id => api(driveEndpoint + 'compact', {
+      method:'POST', timeout:180000, body:JSON.stringify({id}),
+      headers:{'Content-Type':'application/json','X-Photos-Account':String(owner)}
+    });
+    try {
+      const {ids} = await request();
+      for (const id of ids) {
+        if (stop || !hasPhotoDrive() || state.user.id !== owner) { stop = true; break; }
+        progress.textContent = (done+1) + ' / ' + ids.length + ' 枚を確認中 · 画面を閉じずにお待ちください';
+        const result = await request(id);
+        if (result.saved) { count++; bytes += result.saved; }
+        if (result.kept) kept++;
+        done++;
+      }
+      progress.textContent = (stop ? '停止' : '完了') + ' · ' + done + '枚中' + count + '枚を圧縮（画像サイズ合計 −' + (bytes/1048576).toFixed(2) + ' MB）' +
+        (kept ? ' 原本がDriveに' + kept + '枚残っています。' : '') + ' ゴミ箱の中身も容量に含まれます。';
+    } catch {
+      progress.textContent = done + '枚確認後に中断しました。接続と空き容量を確認して再実行してください。処理済みの写真は飛ばします。';
+    } finally {
+      running = compact.disabled = false;
+      compact.classList.add('hidden');
+    }
+  }
+  compact.onclick = compactPhotos;
+  const qualityValue = $('#st-quality-value');
+  const qualities = [
+    { value: 'standard', label: 'デフォルト', edge: '1,024' },
+    { value: 'high', label: '高画質', edge: '1,600' },
+  ];
+  let currentQuality = qualities[highQualityPhotos() ? 1 : 0];
+  qualityValue.textContent = currentQuality.label;
+  $('#st-quality').addEventListener('click', async () => {
+    const choices = qualities.map(option => ({
+      value: option.value,
+      label: option.label + '（長辺 ' + option.edge + 'px）' + (option === currentQuality ? ' ✓' : ''),
+      primary: option === currentQuality,
+    }));
+    if (!running) choices.push({ value: 'compact', label: '保存済みの写真を一括圧縮' });
+    const selected = await choiceDialog('写真の保存画質', choices, {
+      detail: '容量を抑えるならデフォルト、細部を残すなら高画質がおすすめです。この端末で今後Driveに保存する写真に適用します。一括圧縮は保存済みの写真が対象です。',
+    });
+    if (!selected || selected === currentQuality.value || !qualityValue.isConnected) return;
+    if (selected === 'compact') return compactPhotos();
+    if (!storageSet(storageQualityKey(), selected)) toast('設定はこのタブを閉じるまで有効です。');
+    currentQuality = qualities.find(option => option.value === selected);
+    qualityValue.textContent = currentQuality.label;
+  });
+  const tradeTab = $('#st-trade-tab');
+  tradeTab.checked = storageGet(tradeTabKey()) !== '1';
+  tradeTab.addEventListener('change', () => {
+    if (!storageSet(tradeTabKey(), tradeTab.checked ? '0' : '1')) toast('設定はこのタブを閉じるまで有効です。');
+    updateTradeTab('settings');
+  });
   $('#st-about').addEventListener('click', () => { location.href = './?about=1'; });
   $('#st-drive').addEventListener('click', () => {
     if (hasPhotoDrive()) toast('Google Driveに接続済みです。');

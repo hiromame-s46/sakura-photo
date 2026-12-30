@@ -1,6 +1,6 @@
 'use strict';
 
-const shellCache = 'sakura-photos-shell-v220';
+const shellCache = 'sakura-photos-shell-v231';
 const root = new URL(self.registration.scope);
 const shellUrl = root.href;
 const pageNames = ['home', 'wishlist', 'add', 'trade', 'messages', 'settings'];
@@ -16,13 +16,16 @@ const resolve = path => new URL(path, root).href;
    下の fetch ハンドラ（版数付き資産は cache-first）でキャッシュする。
    未取得のままオフラインでその画面へ行くと、app.js が既存の通信エラー表示を出す。
    版数は app.js の routeScripts とそろえること。 */
-const shellIcon = 'assets/brand/sakuraphoto-icon-90.png';
+const shellArt = [
+  'assets/icons/sakura-photo.svg?v=1',
+  'assets/guide/pattern.svg?v=1', 'assets/guide/sakura.webp?v=1',
+];
 /* 止まった接続（切断ではなく無応答）では fetch が失敗にもならず、
    再訪時に保存済みのシェルがあるのに真っ白のまま待ち続ける。
    画面遷移は上限を超えたら保存済みを出し、通信自体は裏で続けて
    届いたらキャッシュを更新する。保存済みが無ければ従来どおり待つ。
    先読み（warm）は上限で打ち切り、次回の機会に任せる。 */
-const NAV_TIMEOUT_MS = 8000;
+const NAV_TIMEOUT_MS = 3000;
 const WARM_TIMEOUT_MS = 20000;
 function fetchWithTimeout(url, options, timeoutMs) {
   const controller = new AbortController();
@@ -55,10 +58,10 @@ async function fetchOrCached(request, cached, onFresh) {
   return waited.response;
 }
 const routeWarmAssets = [
-  'assets/home.js?v=20261218-6',
-  'assets/wishlist.js?v=20261218-1',
-  'assets/settings.js?v=20261218-1',
-  'assets/lp.js?v=20261214-13',
+  'assets/home.js?v=20261229-4',
+  'assets/wishlist.js?v=20261229-1',
+  'assets/settings.js?v=20261229-7',
+  'assets/lp.js?v=20261229-1',
 ];
 
 async function warmAssets(urls) {
@@ -81,7 +84,7 @@ async function warmShell() {
   const response = await fetchWithTimeout(shellUrl, { cache: 'reload' }, WARM_TIMEOUT_MS);
   if (!response.ok) throw new Error('offline shell unavailable');
   const html = await response.clone().text();
-  const assets = new Set([resolve(shellIcon)]);
+  const assets = new Set(shellArt.map(resolve));
   const dependencies = html.matchAll(/(?:href|src)="(assets\/[^"]+\.(?:js|css|woff2)(?:\?[^"]*)?)"/g);
   for (const match of dependencies) assets.add(resolve(match[1]));
   await cache.put(shellUrl, response);
@@ -98,36 +101,6 @@ self.addEventListener('message', event => {
     .finally(() => { routeWarmPromise = null; });
   event.waitUntil(routeWarmPromise);
 });
-/* メッセージの通知。中身はサーバーが RFC 8291 で暗号化して送り、ブラウザが復号したもの。
-   本文（メッセージそのもの）は含まれず、「〇〇さんから」と開く先だけが入っている。 */
-self.addEventListener('push', event => {
-  let data = {};
-  try { data = event.data?.json() || {}; } catch {}
-  const target = typeof data.url === 'string' ? new URL(data.url, root) : root;
-  const url = target.origin === root.origin && target.pathname.startsWith(root.pathname) ? target.href : root.href;
-  event.waitUntil(self.registration.showNotification('櫻フォト', {
-    body: String(data.body || 'メッセージが届きました').slice(0, 120),
-    tag: String(data.tag || 'sakura-photos').slice(0, 40),
-    renotify: true,
-    icon: resolve('assets/icons/icon-192.png'),
-    badge: resolve(shellIcon),
-    data: { url },
-  }));
-});
-self.addEventListener('notificationclick', event => {
-  event.notification.close();
-  const url = event.notification.data?.url || root.href;
-  event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const open = windows.find(client => client.url.startsWith(root.href));
-    if (open) {
-      await open.focus().catch(() => {});
-      if (open.navigate) return open.navigate(url).catch(() => self.clients.openWindow(url));
-    }
-    return self.clients.openWindow(url);
-  })());
-});
-
 self.addEventListener('activate', event => event.waitUntil((async () => {
   for (const key of await caches.keys()) {
     if (key.startsWith('sakura-photos-shell-') && key !== shellCache) await caches.delete(key);
@@ -160,10 +133,10 @@ self.addEventListener('fetch', event => {
   if (isAppNavigation(url, event.request)) {
     const isShell = path === '' || path === 'index.html';
     event.respondWith((async () => {
-      const cache = await caches.open(shellCache);
-      const cached = await cache.match(shellUrl);
+      const cache = await caches.open(shellCache).catch(() => null);
+      const cached = await cache?.match(shellUrl).catch(() => null);
       return fetchOrCached(event.request, cached, async response => {
-        if (isShell && response.ok && !response.redirected) {
+        if (cache && isShell && response.ok && !response.redirected) {
           await cache.put(shellUrl, response.clone()).catch(() => {});
         }
       });
@@ -174,16 +147,19 @@ self.addEventListener('fetch', event => {
   // オフライン再訪で約930KBの再取得を避ける。precache はしない。
   // ファイル名の途中の「.」も許す（vendor/qrcodejs/qrcode.min.js がキャッシュされず、
   // 電波の無い会場でトレード画面の JS がそろわず開けなかった）。
-  const isAsset = /^assets\/(?:[a-z0-9_-]+\/)*[a-z0-9_-][a-z0-9_.-]*\.(?:js|css|png|xml|woff2)$/i.test(path);
+  const isAsset = /^assets\/(?:[a-z0-9_-]+\/)*[a-z0-9_-][a-z0-9_.-]*\.(?:js|css|png|svg|webp|xml|woff2)$/i.test(path);
   if (!isAsset) return;
   // 版数付き資産は URL 自体が版なので、キャッシュ優先で再検証の往復を消す。
   if (url.searchParams.has('v')) {
     event.respondWith((async () => {
-      const cache = await caches.open(shellCache);
-      const cached = await cache.match(event.request);
+      const cache = await caches.open(shellCache).catch(() => null);
+      const cached = await cache?.match(event.request).catch(() => null);
       if (cached) return cached;
       const response = await fetch(event.request);
-      if (response.ok) await cache.put(event.request, response.clone()).catch(() => {});
+      if (cache && response.ok && !response.redirected) {
+        const write = cache.put(event.request, response.clone()).catch(() => {});
+        event.waitUntil(write);
+      }
       return response;
     })());
     return;

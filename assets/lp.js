@@ -3,13 +3,26 @@
 function showLP(mode, inviteOnly = false) {
   document.body.classList.remove('gated');
   $('#lp-login').classList.toggle('hidden', mode !== 'guest');
-  $('#lp-register').classList.toggle('hidden', mode !== 'guest');
+  $('#lp-register').classList.toggle('hidden', mode !== 'guest' || !state.accountMode);
+  if (!state.accountMode) {
+    $('#login-caption').textContent = 'ユーザー名とパスワードを入力してください。';
+    for (const el of $$('#login-modal .divider, #login-modal .muted.center')) el.hidden = true;
+    const link = $('.lp-preview-cta a');
+    link?.replaceWith(Object.assign(document.createElement('button'), {
+      type: 'button', className: 'btn primary', textContent: 'ログインして全件を見る', onclick: openLoginModal,
+    }));
+  }
   if (mode === 'guest' && !inviteOnly) loadTradePreview();
   $('#lp-invite').classList.toggle('hidden', !inviteOnly);
   $('#lp-back').classList.toggle('hidden', mode !== 'about');
   $('#lp-top-login').classList.toggle('hidden', mode !== 'guest');
   $('#lp-top-open').classList.toggle('hidden', mode === 'guest');
-  window.scrollTo({ top: 0 });
+  document.title = '櫻フォト｜櫻坂46の生写真管理・トレード';
+  $('#lp-go').replaceChildren(mode === 'about' ? 'アプリに戻る' : '櫻フォトをはじめる', photoIcons.create('arrow-right'));
+  $('#lp-go').onclick = mode === 'about' ? () => $('#lp-back').click() : openLoginModal;
+  const anchor = ['#lp-tour', '#lp-exchange', '#lp-faq'].includes(location.hash) ? $(location.hash) : null;
+  if (anchor) anchor.scrollIntoView({ block: 'start' });
+  else window.scrollTo({ top: 0 });
   refreshIcons();
 }
 /* ログイン前に、いま募集中のトレードを少しだけ見せる（連絡先などはサーバーが伏せて返す） */
@@ -56,6 +69,41 @@ async function loadTradePreview() {
     refreshIcons();
   } catch { /* 一覧が読めなくても LP の他の部分はそのまま使える */ }
 }
+// ログイン前の操作見本。アカウント・端末のコレクションには触れない。
+function demoPage(key) {
+  for (const button of $$('[data-preview]')) {
+    const selected = button.dataset.preview === key;
+    button.setAttribute('aria-pressed', String(selected));
+    $('#' + button.getAttribute('aria-controls')).hidden = !selected;
+  }
+  $('#lp-demo-note').textContent = $('#lp-' + key + ' strong').textContent + 'の見本';
+}
+for (const button of $$('[data-preview]')) button.addEventListener('click', () => demoPage(button.dataset.preview));
+$('#lp-shutter').addEventListener('click', () => {
+  const read = $('.lp-sample-scan');
+  if (!read.hidden) {
+    read.hidden = true;
+    $('#lp-shutter').replaceChildren(photoIcons.create('camera'), '見本を撮る');
+    demoPage('list');
+    $('#lp-complete').focus({ preventScroll: true });
+    return;
+  }
+  read.hidden = false;
+  $('#lp-shutter').replaceChildren('一覧で確認する', photoIcons.create('arrow-right'));
+  $('#lp-demo-note').textContent = read.textContent;
+});
+$('#lp-complete').addEventListener('click', () => {
+  const complete = $('#lp-list').classList.toggle('is-complete');
+  $('#lp-collected').textContent = complete ? '4 / 4 コンプ！' : '3 / 4 ポーズ';
+  $('#lp-last-pose').textContent = complete ? '1' : '0';
+  $('#lp-collection-note').textContent = complete ? '春の制服がそろいました。チュウは1枚譲れます。' : 'ヒキがそろえばコンプ。チュウは1枚譲れます。';
+  $('#lp-demo-note').textContent = $('#lp-collection-note').textContent;
+  $('#lp-complete').textContent = complete ? '見本を元に戻す' : 'ヒキを1枚登録する';
+});
+$('#lp-reflect').addEventListener('change', event => {
+  $('#lp-visibility').textContent = event.target.checked ? '両方とも募集から非表示になります。' : '両方とも募集に残ります。渡す分は予約済みです。';
+});
+
 let loginOpener = null;
 let loginSubmitting = false;
 function openLoginModal() {
@@ -70,7 +118,7 @@ function closeLoginModal() {
   const modal = $('#login-modal');
   if (modal.open) modal.close();
 }
-function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+function refreshIcons() { photoIcons.refresh(); }
 function nextDestination() { return photoEntryHref(takePvNext() || 'home'); }
 refreshIcons();
 window.addEventListener('load', refreshIcons);
@@ -163,6 +211,7 @@ $('#login-form').addEventListener('submit', async e => {
     const me = await fetchMe();
     const params = new URLSearchParams(location.search);
     if (!state.user) {
+      if (me.account_mode) await loadPhotoScript('../account/login-bridge.js?v=20261123-1').catch(() => {});
       showLP('guest', me.invite_only);
       if (params.get('login') === '1') openLoginModal();
       if (me.account_mode) $('#login-hint').textContent = 'Buddies アカウントでログインします。パスキー / Google ログインも利用できます。';

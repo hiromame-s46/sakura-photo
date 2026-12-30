@@ -8,7 +8,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
 
-test('collection retries, CSV restore, and trade link access', async () => {
+async function withCatalog(run) {
   const root = mkdtempSync(join(tmpdir(), 'sakura-collection-'));
   const photos = join(root, 'photos');
   const setup = args => {
@@ -55,6 +55,14 @@ test('collection retries, CSV restore, and trade link access', async () => {
       });
     }
 
+    await run({ photos, root, request, setup });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('collection retries, CSV restore, and trade link access', () => withCatalog(
+  async ({ photos, root, request, setup }) => {
     // The Drive references here represent files already validated by the API.
     setup(['-r', `
       require $argv[1] . '/api/bootstrap.php';
@@ -491,7 +499,7 @@ test('collection retries, CSV restore, and trade link access', async () => {
     assert.equal(detached.quantity, 2);
 
     const quotaListing = await request('trade', { cookie, body: {
-      ...edit, token: '', revision: 0, give: [{ catalog_id: 1, quantity: 1 }, { catalog_id: 2, quantity: 1 }],
+      ...edit, visibility: 'public', token: '', revision: 0, give: [{ catalog_id: 1, quantity: 1 }, { catalog_id: 2, quantity: 1 }],
     } });
     assert.equal(quotaListing.status, 200);
     const quotaToken = quotaListing.data.token;
@@ -552,113 +560,66 @@ test('collection retries, CSV restore, and trade link access', async () => {
     assert.equal(readFileSync(join(mailDir, 'sent'), 'utf8').split(delayedReport.reason).length, 2);
     assert.equal((await request('trade', { cookie: reporter, body: delayedReport })).data.mail_sent, true);
 
-    // Deleting a conversation hides it only for that user; blocking can be undone by the blocker only.
-    const opened = await request('trade', { cookie: reporter, body: { action: 'thread_open', listing: quotaToken, alias: '相談者' } });
-    assert.equal(opened.status, 200);
-    const threadId = opened.data.thread.id;
-    const { webcrypto } = require('node:crypto');
-    const cipher = require('node:vm').runInNewContext(
-      readFileSync(join(__dirname, '../assets/chat-crypto.js'), 'utf8') + '\ncreateChatCipher()', {
-        crypto: webcrypto, TextEncoder, TextDecoder, Uint8Array,
-        b64e: bytes => Buffer.from(bytes).toString('base64'), b64d: text => Buffer.from(text,'base64'),
-      });
-    const privateKey = async who => {
-      const {data, status} = await request('trade',{cookie:who,query:'action=chat_private'});
-      assert.equal(status,200);
-      const priv = await webcrypto.subtle.importKey('pkcs8',Buffer.from(data.pkcs8,'base64url'),
-        {name:'ECDH', namedCurve:'P-256'},false,['deriveBits']);
-      return {priv,pub:data.pub};
-    };
-    assert.equal((await request('trade',{cookie,query:'action=chat_private',site:'cross-site'})).status,403);
-    const people = new Map([[reporter,await privateKey(reporter)],[cookie,await privateKey(cookie)]]);
-    const message = '会場で交換しましょう🌸';
-    const seal = (who,peer) => cipher.sealThread(people.get(who), people.get(peer).pub, threadId, message);
-    const send = (who,packet) => request('trade',{cookie:who,body:{action:'thread_send',thread:threadId,...packet}});
-    const say = async (who,peer) => send(who,await seal(who,peer));
-    const packet = await seal(reporter,cookie);
-    assert.notEqual(packet.ct,(await seal(reporter,cookie)).ct);
-    assert.equal((await send(reporter,{...packet,ct:'abc'})).status,409);
-    assert.equal((await send(reporter,{...packet,ct:packet.ct.slice(0,-8)})).status,400);
-    assert.equal((await send(reporter,packet)).status,200);
-    const incoming = {...packet,mine:false};
-    const recipient = people.get(cookie);
-    assert.equal(await cipher.openThreadMessage(people.get(reporter),threadId,{...packet,mine:true}),message);
-    assert.equal(await cipher.openThreadMessage(recipient,threadId,incoming),message);
-    assert.equal(await cipher.openThreadMessage(recipient,Number(threadId)+1,incoming),null);
-    const flip = value => (value[0]==='A'?'B':'A')+value.slice(1);
-    const [,salt,ct] = packet.ct.split('.');
-    for (const changes of [
-      {iv:flip(packet.iv)}, {ct:'v2.'+flip(salt)+'.'+ct}, {ct:'v2.'+salt+'.'+flip(ct)},
-      {ct:'v3.'+salt+'.'+ct}, {ct}, {mine:true,spub:packet.rpub,rpub:packet.spub},
-    ]) assert.equal(await cipher.openThreadMessage(recipient,threadId,{...incoming,...changes}),null);
-
-    // Reproduce the old sender independently, both before and after 128-byte padding.
-    const peer = await webcrypto.subtle.importKey('raw',Buffer.from(packet.spub,'base64url'),
-      {name:'ECDH',namedCurve:'P-256'},false,[]);
-    const secret = await webcrypto.subtle.deriveBits({name:'ECDH',public:peer},recipient.priv,256);
-    const base = await webcrypto.subtle.importKey('raw',secret,'HKDF',false,['deriveKey']);
-    const oldKey = await webcrypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',
-      salt:Buffer.from('sakura-trade-thread:'+threadId),info:Buffer.from('message')},
-      base,{name:'AES-GCM',length:256},false,['encrypt']);
-    for (const old of [message, '\u2064'+message+'\0'.repeat(128-Buffer.byteLength('\u2064'+message))]) {
-      const iv=webcrypto.getRandomValues(new Uint8Array(12));
-      const legacy=await webcrypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:Buffer.from('thread:'+threadId)},oldKey,Buffer.from(old));
-      assert.equal(await cipher.openThreadMessage(recipient,threadId,{...incoming,
-        iv:Buffer.from(iv).toString('base64url'),ct:Buffer.from(legacy).toString('base64url')}),message);
+    for (const action of ['thread_open', 'thread_send', 'chat_send', 'thread_exchange', 'chat_report', 'push_subscribe', 'plan_share']) {
+      assert.equal((await request('trade', { cookie, body: { action } })).status, 410);
     }
-    const threadsOf = async who => (await request('trade', { cookie: who, query: 'action=threads' })).data;
-    assert.equal((await request('trade', { cookie: reporter, body: { action: 'thread_delete', threads: [threadId] } })).status, 200);
-    assert.equal((await threadsOf(reporter)).threads.length, 0);
-    const last=(await threadsOf(cookie)).threads[0].last;
-    assert.equal(last.ct,packet.ct);
-    assert.equal(await cipher.openThreadMessage(await privateKey(cookie),threadId,last),message);
-    assert.equal((await request('trade', { cookie: partner, body: { action: 'thread_delete', threads: [threadId] } })).status, 404);
-    assert.equal((await say(cookie, reporter)).status, 200);
-    const revived = (await threadsOf(reporter)).threads;
-    assert.equal(revived.length, 1);
-    assert.equal(revived[0].unread, 1);
-    const threadLog = await request('trade', { cookie: reporter, query: 'action=thread&thread=' + threadId + '&after=0' });
-    assert.equal(threadLog.data.messages.length, 1);
-    assert.equal(threadLog.data.messages[0].mine, false);
-    assert.equal(await cipher.openThreadMessage(people.get(reporter),threadId,threadLog.data.messages[0]),message);
-    assert.equal((await request('trade', { cookie, body: { action: 'thread_delete', threads: [threadId] } })).status, 200);
-    const remaining = Number(spawnSync('php', ['-r', `require $argv[1]; echo db()->query('SELECT COUNT(*) FROM trade_thread_messages WHERE thread_id = ${threadId}')->fetchColumn();`,
-      join(photos, 'api/bootstrap.php')], { encoding: 'utf8' }).stdout);
-    assert.equal(remaining, 2);
-    const restore = who => request('trade', { cookie: who, body: { action: 'thread_restore', thread: threadId } });
-    assert.equal((await restore(partner)).status, 404);
-    assert.equal((await threadsOf(reporter)).deleted[0].id, threadId);
-    assert.equal((await restore(reporter)).status, 200);
-    assert.equal((await restore(reporter)).status, 404);
-    assert.equal((await threadsOf(cookie)).threads.length, 0);
-    const threadHistory = async who => (await request('trade', { cookie: who, query: 'action=thread&thread=' + threadId })).data.messages;
-    assert.equal((await threadHistory(reporter)).length, 2);
-    assert.equal((await restore(cookie)).status, 200);
-    assert.equal((await threadHistory(cookie)).length, 2);
-    const removeChat = () => request('trade', { cookie, body: { action: 'thread_delete', threads: [threadId] } });
-    await removeChat();
-    const expire = spawnSync('php', ['-r', `require $argv[1]; db()->exec("UPDATE trade_thread_deletions SET expires_at = 1 WHERE thread_id = ${threadId}");`, join(photos, 'api/bootstrap.php')]);
-    assert.equal(expire.status, 0);
-    assert.equal((await restore(cookie)).status, 404);
-    assert.equal((await threadsOf(cookie)).deleted.length, 0);
-    assert.equal((await say(reporter, cookie)).status, 200);
-    await removeChat();
-    assert.equal((await restore(cookie)).status, 200);
-    assert.equal((await threadHistory(cookie)).length, 1);
-    await removeChat();
-
-    assert.equal((await request('trade', { cookie, body: { action: 'chat_report', kind: 'thread', thread: threadId, reason: 'ブロックの検証', excerpt: [], block: true } })).status, 200);
-    assert.equal((await say(reporter, cookie)).status, 403);
-    const blockedList = await threadsOf(cookie);
-    assert.equal(blockedList.blocked.length, 1);
-    assert.equal(blockedList.blocked[0].thread, threadId);
-    assert.equal((await request('trade', { cookie: reporter, body: { action: 'thread_unblock', thread: threadId } })).status, 403);
-    assert.equal((await threadsOf(reporter)).threads[0].blocked_by_me, false);
-    const unblocked = await request('trade', { cookie, body: { action: 'thread_unblock', thread: threadId } });
-    assert.equal(unblocked.status, 200);
-    assert.equal(unblocked.data.thread.blocked, false);
-    assert.equal((await threadsOf(cookie)).blocked.length, 0);
-    assert.equal((await say(reporter, cookie)).status, 200);
+    for (const action of ['threads', 'thread', 'chat_private', 'chat', 'unread', 'push_key']) {
+      assert.equal((await request('trade', { cookie, query: 'action=' + action })).status, 410);
+    }
+    const newPlan = { action: 'plan_save', partner_user_id: partnerLogin.data.user_id,
+      partner_name: '交換相手', note: '自分用のメモ', give: [], want: [{ catalog_id: 1, quantity: 1 }] };
+    assert.equal((await request('trade', { cookie, body: { ...newPlan, thread: 1 } })).status, 410);
+    const privatePlan = (await request('trade', { cookie, body: newPlan })).data.plan;
+    assert.equal(privatePlan.shared, false);
+    const peerPlans = (await request('trade', { cookie: partner, query: 'action=plans' })).data.plans;
+    assert.ok(!peerPlans.some(plan => plan.id === privatePlan.id));
+    assert.equal((await request('trade', { cookie: partner, body: { ...newPlan, id: privatePlan.id } })).status, 404);
+    setup([join(photos, 'tools/setup-trade.php')]); // upgrades can be safely repeated
+    const comments = who => request('trade', { cookie: who, query: 'action=comments&token=' + quotaToken });
+    const addComment = (who, text) => request('trade', { cookie: who, body: { action: 'comment_add', token: quotaToken, text } });
+    const removeComment = (who, id) => request('trade', { cookie: who, body: { action: 'comment_delete', token: quotaToken, id } });
+    assert.equal((await addComment('', '未ログイン')).status, 401);
+    assert.equal((await addComment(reporter, '　')).status, 400);
+    assert.equal((await addComment(reporter, '\u200b')).status, 400);
+    assert.equal((await request('trade', { query: 'action=comments&token=bad' })).status, 400);
+    assert.equal((await request('trade', { query: 'action=comments&token=' + quotaToken + '&before=1' })).status, 400);
+    assert.equal((await addComment(reporter, 'あ'.repeat(401))).status, 400);
+    const posted = await addComment(reporter, '交換希望です');
+    assert.equal(posted.status, 200);
+    const id = posted.data.comments[0].id;
+    assert.equal(posted.data.comments[0].mine, true);
+    assert.equal(posted.data.total, 1);
+    assert.match(posted.data.author, /^参加者 [a-f0-9]{6}$/);
+    assert.equal((await addComment(reporter, '連投')).status, 429);
+    assert.equal((await request('trade', { cookie })).data.own.comment_count, 1);
+    assert.equal((await request('trade', { query: 'token=' + quotaToken })).data.listings[0].comment_count, 1);
+    assert.equal((await request('trade', { cookie: reporter, query: 'action=comments&token=' + quotaToken })).data.author, posted.data.author);
+    const visible = (await comments()).data.comments[0];
+    assert.equal(visible.text, '交換希望です');
+    assert.equal(visible.removable, false);
+    assert.equal(visible.user_id, undefined);
+    assert.equal((await removeComment(partner, id)).status, 404);
+    assert.equal((await removeComment(cookie, 'malformed')).status, 400);
+    assert.equal((await removeComment('', id)).status, 401);
+    const commentReport = { action: 'comment_report', id, token: quotaToken, reason: 'コメント通報テスト',
+      excerpt: [{ text: '利用者が差し替えた本文' }] };
+    assert.equal((await request('trade', { cookie: reporter, body: commentReport })).status, 404);
+    assert.deepEqual((await request('trade', { cookie: partner, body: commentReport })).data, { ok: true, mail_sent: true });
+    assert.equal((await request('trade', { cookie: partner, body: commentReport })).data.already_reported, true);
+    const sent = readFileSync(join(mailDir, 'sent'), 'utf8');
+    assert.match(sent, /通報時の公開コメント[\s\S]*交換希望です/);
+    assert.doesNotMatch(sent, /利用者が差し替えた本文/);
+    assert.equal((await removeComment(cookie, id)).status, 200);
+    assert.deepEqual((await comments()).data.comments, []);
+    // Replies can arrive in the same second. Their order must follow posting order.
+    for (let n = 0; n < 3; n++) {
+      const first = (await addComment(reporter, '交換できますか？')).data.comments[0];
+      const reply = (await addComment(partner, '確認します')).data.comments;
+      assert.deepEqual(reply.map(item => item.text), ['確認します', '交換できますか？']);
+      assert.equal(reply[1].id, first.id);
+      assert.equal((await removeComment(partner, reply[0].id)).status, 200);
+      assert.equal((await removeComment(reporter, first.id)).status, 200);
+    }
 
     // The person showing the QR decides what they give; the scanner only sees that selection.
     const picked = await request('trade', { cookie, body: { action: 'start_exchange', token: quotaToken, revision: 1, give: [{ catalog_id: 2, quantity: 1 }] } });
@@ -668,23 +629,196 @@ test('collection retries, CSV restore, and trade link access', async () => {
     assert.equal((await request('trade', { cookie, body: { action: 'start_exchange', token: quotaToken, revision: 1, give: [{ catalog_id: 2, quantity: 9 }] } })).status, 400);
     assert.equal((await request('trade', { cookie, body: { action: 'start_exchange', token: quotaToken, revision: 1, give: [{ catalog_id: 3, quantity: 1 }] } })).status, 400);
 
-    // Blocking without a report.
-    const blockOnly = await request('trade', { cookie: reporter, body: { action: 'thread_block', thread: threadId } });
-    assert.equal(blockOnly.status, 200);
-    assert.equal(blockOnly.data.thread.blocked_by_me, true);
-    assert.equal((await say(cookie, reporter)).status, 403);
-    assert.equal((await request('trade', { cookie: partner, body: { action: 'thread_block', thread: threadId } })).status, 404);
-    assert.equal((await request('trade', { cookie, body: { action: 'thread_unblock', thread: threadId } })).status, 403);
-    assert.equal((await request('trade', { cookie: reporter, body: { action: 'thread_unblock', thread: threadId } })).status, 200);
-    assert.equal((await say(cookie, reporter)).status, 200);
-    // A wrong master key must never rotate or overwrite the original account keys.
-    const secretPath=join(photos,'.data','chat-key.secret');
-    const original=readFileSync(secretPath);
-    writeFileSync(secretPath,Buffer.alloc(32,42).toString('base64'));
-    assert.equal((await request('trade',{cookie,query:'action=chat_private'})).status,503);
-    writeFileSync(secretPath,original);
-    assert.equal((await privateKey(cookie)).pub,recipient.pub);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
+    const changeListing = (revision, fields) => request('trade', { cookie, body: { ...edit, visibility: 'public', token: quotaToken, revision, ...fields } });
+    const answer = await addComment(cookie, '募集主からのお返事');
+    assert.equal(answer.data.comments[0].author, '募集主');
+    assert.equal((await changeListing(1, { accept_comments: false })).status, 200);
+    const closed = (await comments()).data;
+    assert.equal(closed.open, false);
+    assert.equal(closed.comments[0].text, '募集主からのお返事');
+    assert.equal((await addComment(reporter, '受付停止')).status, 403);
+    assert.equal((await changeListing(2, { visibility: 'link' })).status, 200);
+    assert.equal((await comments(cookie)).status, 404);
+    assert.equal((await addComment(reporter, '限定募集')).status, 404);
+    assert.equal((await changeListing(3, { accept_comments: true })).status, 200);
+    const pauseListing = (revision, paused) => request('trade', { cookie, body: { action: 'set_paused', token: quotaToken, revision, paused } });
+    assert.equal((await pauseListing(4, true)).status, 200);
+    assert.equal((await comments()).status, 404);
+    assert.equal((await addComment(reporter, '一時停止中')).status, 404);
+    assert.equal((await pauseListing(5, false)).status, 200);
+
+    const fixture = code => setup(['-r', 'require $argv[1]; $db = db(); $token = $argv[2]; ' + code,
+      join(photos, 'api/bootstrap.php'), quotaToken]);
+    fixture(`$db->prepare("UPDATE trade_listings SET live_date = '2000-01-01' WHERE token = ?")->execute([$token]);`);
+    assert.equal((await comments(cookie)).status, 404);
+    assert.equal((await addComment(reporter, '期限切れ')).status, 404);
+    fixture(`$db->prepare('UPDATE trade_listings SET live_date = NULL WHERE token = ?')->execute([$token]);
+      $insert = $db->prepare("INSERT INTO trade_public_comments VALUES (?, ?, 42, '参加者 012345', 'テスト用', ?)");
+      for ($n = 0; $n < 52; $n++) $insert->execute([$token, sprintf('%024x', $n), time() - 100]);`);
+    const page1 = (await comments()).data;
+    assert.equal(page1.comments.length, 50);
+    assert.equal(page1.total, 53);
+    assert.equal((await addComment(partner, '新着')).status, 200);
+    const page2 = (await request('trade', { query: 'action=comments&token=' + quotaToken + '&before=' + encodeURIComponent(page1.next) })).data;
+    assert.equal(page2.next, null);
+    assert.equal(new Set([...page1.comments, ...page2.comments].map(row => row.id)).size, 53);
+    assert.equal(page2.comments.length, 3);
+    const rotated = await request('trade', { cookie, body: { action: 'rotate_link', token: quotaToken, revision: 6 } });
+    assert.equal(rotated.status, 200);
+    assert.equal((await comments()).status, 404);
+    const newToken = rotated.data.token;
+    assert.equal((await request('trade', { query: 'action=comments&token=' + newToken })).data.total, 54);
+    assert.equal((await request('trade', { cookie, body: { action: 'close', revision: 7, token: newToken } })).status, 200);
+    fixture(`if ((int)$db->query('SELECT COUNT(*) FROM trade_public_comments')->fetchColumn() !== 0) exit(1);`);
   }
-});
+));
+
+async function tradeFixture({ request, photos, setup }) {
+  setup(['-r', `require $argv[1];
+    $new = db()->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
+    foreach (['hana', 'ao'] as $name) $new->execute([$name, password_hash('demo1234', PASSWORD_DEFAULT)]);`, join(photos, 'api/bootstrap.php')]);
+  const login = async username => {
+    const auth = await request('auth', { body: { action: 'login', username, password: 'demo1234' } });
+    assert.equal(auth.status, 200);
+    return auth.headers.match(/^Set-Cookie: (PVSESSID=[^;]+)/mi)[1];
+  };
+  const owner = await login('demo');
+  const other = await login('hana');
+  const post = (body, cookie = owner) => request('trade', { cookie, body });
+  const get = (query, cookie) => request('trade', { query, cookie });
+  const cards = (catalog_id, quantity = 1) => [{ catalog_id, quantity }];
+  const give = cards(1, 3), want = cards(2);
+  const stock = async () => {
+    const { holdings } = (await request('holdings', { cookie: owner, query: 'action=list' })).data;
+    return Object.fromEntries(holdings.map(h => [h.catalog_id, Number(h.quantity)]));
+  };
+  assert.equal((await request('holdings', { cookie: owner, body: { action: 'add', items: give } })).status, 200);
+  const listing = { action: 'publish', revision: 0, alias: '検証用', mode: 'mail', give, want };
+  const published = await post(listing);
+  assert.equal(published.status, 200);
+  const token = published.data.token;
+  const current = async () => (await get('token=' + token)).data.listings[0];
+  return { owner, other, login, post, get, cards, stock, listing, token, current };
+}
+
+test('公開コメントの複数段の返信、他の募集への返信の拒否、削除済み親への参照', () => withCatalog(async deps => {
+  const { post, get, other, login, listing, token } = await tradeFixture(deps);
+  const third = await login('ao');
+  const second = (await post({ ...listing, give: [] }, other)).data.token;
+  assert.ok(second && second !== token);
+  const root = (await post({ action: 'comment_add', token, text: '交換できますか？' }, other)).data.comments[0];
+  const answer = { action: 'comment_add', token, text: 'はい', parent_id: root.id };
+  assert.equal((await post({ ...answer, parent_id: 'test' })).status, 400);
+  assert.equal((await post({ ...answer, token: second })).data.error, 'parent_missing');
+  const middle = (await post(answer)).data.comments[0];
+  assert.equal(middle.parent_id, root.id);
+  assert.equal(middle.parent_author, root.author);
+  assert.equal(middle.parent_deleted, false);
+  const leaf = (await post({ ...answer, text: 'ありがとうございました', parent_id: middle.id }, third)).data.comments[0];
+  assert.equal(leaf.parent_id, middle.id);
+  assert.equal(leaf.parent_author, '募集主');
+  const read = async () => (await get('action=comments&token=' + token)).data;
+  assert.equal((await read()).total, 3);
+  assert.equal((await post({ action: 'comment_delete', token, id: middle.id })).status, 200);
+  const after = await read();
+  assert.equal(after.total, 2);
+  assert.equal(after.comments[0].parent_id, middle.id);
+  assert.equal(after.comments[0].parent_deleted, true);
+  assert.equal(after.comments[0].parent_author, null);
+  assert.equal(after.comments[0].user_id, undefined);
+  assert.equal((await post({ ...answer, parent_id: middle.id })).data.error, 'parent_missing');
+  assert.equal((await post({ action: 'close', token, revision: 1 })).status, 200);
+  deps.setup(['-r', "require $argv[1]; if ((int) db()->query('SELECT COUNT(*) FROM trade_comment_replies')->fetchColumn()) exit(1);", join(deps.photos, 'api/bootstrap.php')]);
+}));
+
+test('予定別の反映設定、複数予定の合算、古いQR、取り消しと二重予約の防止', () => withCatalog(async deps => {
+  const { post, get, cards, current, token, other, owner, stock } = await tradeFixture(deps);
+  const create = { action: 'plan_save', partner_name: 'A', give: cards(1), want: [...cards(2), ...cards(3)] };
+  assert.equal((await post({ ...create, reflect_listing: 'false' })).status, 400);
+  const firstCode = await post({ action: 'start_exchange', token, revision: 1, give: cards(1, 3) });
+  assert.equal(firstCode.status, 200);
+  const a = (await post({ ...create, reflect_listing: true })).data.plan;
+  assert.equal(a.reflect_listing, true);
+  assert.equal((await get('exchange=' + firstCode.data.token, other)).status, 404);
+  const visible = await current();
+  assert.equal(visible.give[0].quantity, 2);
+  assert.equal(visible.give[0].committed, undefined);
+  assert.deepEqual(visible.want, []);
+  const own = (await get('', owner)).data.own;
+  assert.equal(own.give[0].quantity, 3);
+  assert.equal(own.give[0].committed, 1);
+  assert.equal(own.want[0].committed, 1);
+  const b = (await post({ ...create, partner_name: 'B', give: cards(1, 2), want: [], reflect_listing: false })).data.plan;
+  assert.equal(b.reflect_listing, false);
+  assert.equal((await current()).give[0].quantity, 2);
+  assert.equal((await post(create)).data.error, 'trade_reserved');
+  assert.notEqual((await post({ action: 'start_exchange', token, revision: 1, give: cards(1) })).status, 200);
+  const qr = (await post({ action: 'start_plan_exchange', plan_id: b.id })).data.token;
+  assert.equal((await get('exchange=' + qr, other)).status, 200);
+  const edit = { ...create, id: b.id, revision: b.revision, give: cards(1, 2), want: [], reflect_listing: true };
+  const changed = await post(edit);
+  assert.equal(changed.status, 200);
+  assert.equal((await post(edit)).data.error, 'plan_changed');
+  assert.equal((await get('exchange=' + qr, other)).status, 404);
+  assert.equal(await current(), undefined);
+  assert.equal((await get('', other)).data.listings.length, 0);
+  assert.equal((await get('action=comments&token=' + token, other)).status, 404);
+  assert.equal((await post({ action: 'plan_cancel', id: a.id })).status, 200);
+  assert.equal((await current()).give[0].quantity, 1);
+  assert.equal((await current()).want[0].catalog_id, 2);
+  assert.equal((await post({ action: 'plan_cancel', id: b.id })).status, 200);
+  assert.equal((await current()).give[0].quantity, 3);
+  assert.deepEqual(await stock(), { 1: 3 });
+}));
+
+test('受け取り・発送の取り消しでも二重に差し引かず、反映オフなら完了後も募集を残す', () => withCatalog(async deps => {
+  const { post, cards, current, stock } = await tradeFixture(deps);
+  const create = { action: 'plan_save', partner_name: 'A', give: cards(1), want: [...cards(2), ...cards(3)] };
+  const id = (await post(create)).data.id;
+  const progress = (step, on = true) => post({ action: 'plan_progress', id, step, on });
+  assert.equal((await progress('received')).data.done, false);
+  assert.deepEqual(await stock(), { 1: 3, 2: 1, 3: 1 });
+  assert.deepEqual((await current()).want, []);
+  assert.equal((await progress('received', false)).status, 200);
+  assert.deepEqual(await stock(), { 1: 3 });
+  assert.equal((await progress('shipped')).data.applied, true);
+  assert.equal((await progress('shipped')).data.applied, false);
+  assert.equal((await current()).give[0].quantity, 2);
+  assert.equal((await post({ action: 'plan_cancel', id })).data.error, 'plan_already_applied');
+  assert.equal((await progress('shipped', false)).data.applied, true);
+  assert.deepEqual(await stock(), { 1: 3 });
+  assert.equal((await progress('shipped')).data.done, false);
+  assert.equal((await progress('received')).data.done, true);
+  assert.deepEqual(await stock(), { 1: 2, 2: 1, 3: 1 });
+  assert.equal((await current()).give[0].quantity, 2);
+  assert.deepEqual((await current()).want, []);
+  assert.equal((await post({ action: 'plan_complete', id })).status, 404);
+  const off = (await post({ ...create, reflect_listing: false })).data.id;
+  assert.equal((await post({ action: 'plan_complete', id: off })).status, 200);
+  assert.deepEqual(await stock(), { 1: 1, 2: 2, 3: 2 });
+  assert.equal((await current()).give[0].quantity, 2);
+}));
+
+test('大きな募集も譲・求を省略せず保存し、所持枚数は検証する', () => withCatalog(async deps => {
+  const { post, listing, current, token } = await tradeFixture(deps);
+  deps.setup(['-r', `require $argv[1];
+    $db = db();
+    $db->beginTransaction();
+    for ($id = 4; $id <= 1203; $id++) {
+      $db->exec("INSERT INTO kinds VALUES ($id, '衣装$id')");
+      $db->exec("INSERT INTO catalog VALUES ($id, 1, $id, 'ヨリ')");
+      if ($id < 604) $db->exec("INSERT INTO holdings (user_id,catalog_id,quantity) VALUES (1,$id,200)");
+    }
+    $db->commit();`, join(deps.photos, 'api/bootstrap.php')]);
+  const side = start => Array.from({ length: 600 }, (_, i) => ({ catalog_id: start + i, quantity: 150 }));
+  const data = { ...listing, token, revision: 1, give: side(4), want: side(604) };
+  assert.equal((await post(data)).status, 200);
+  const result = await current();
+  for (const key of ['give', 'want']) {
+    assert.equal(result[key].length, 600);
+    assert.equal(result[key][599].quantity, 150);
+    assert.equal(Number(result[key][599].catalog_id), data[key][599].catalog_id);
+  }
+  data.give[0].quantity = 201;
+  assert.equal((await post({ ...data, revision: 2 })).data.error, 'trade_stock');
+}));

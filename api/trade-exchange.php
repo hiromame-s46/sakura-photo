@@ -198,15 +198,26 @@ function pending_exchange_available(PDO $pdo, array $row, string $today, bool $l
     if ((int)$row['expires_at'] < time()) return false;
     $payload = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
     if (!empty($payload['plan_id'])) {
-        // 交換予定から作った交換は募集に紐づかない。予定が planned の間だけ有効
+        // 編集・再発行・発送後には古い QR で交換できない。
         ensure_trade_plans_table($pdo);
-        $stmt = $pdo->prepare('SELECT status FROM trade_plans WHERE id = ? AND user_id = ?');
-        $stmt->execute([$payload['plan_id'], (int)$row['owner_id']]);
-        return $stmt->fetchColumn() === 'planned';
+        $sql = 'SELECT * FROM trade_plans WHERE id = ? AND user_id = ? AND exchange_token = ?';
+        if ($lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') $sql .= ' FOR UPDATE';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$payload['plan_id'], (int)$row['owner_id'], $row['token']]);
+        $plan = $stmt->fetch();
+        return $plan && $plan['status'] === 'planned' && !plan_any_applied($plan);
     }
-    return live_exchange_listing(
-        $pdo, (int)$row['owner_id'], $row['listing_token'], (int)$row['listing_revision'], $today, $lock,
-    ) !== null;
+    $uid = (int)$row['owner_id'];
+    $listing = live_exchange_listing($pdo, $uid, $row['listing_token'], (int)$row['listing_revision'], $today, $lock);
+    if (!$listing) return false;
+    $available = exchangeable_listing($pdo, $uid, $listing);
+    foreach (['give', 'want'] as $side) {
+        $limits = array_column($available[$side], 'quantity', 'catalog_id');
+        foreach ($payload[$side] as $card) {
+            if ($card['quantity'] > ($limits[$card['catalog_id']] ?? 0)) return false;
+        }
+    }
+    return true;
 }
 
 function start_trade_exchange(PDO $pdo, int $uid, array $body, string $today): never {
@@ -218,21 +229,9 @@ function start_trade_exchange(PDO $pdo, int $uid, array $body, string $today): n
 
     $exchange = bin2hex(random_bytes(16));
     $expires = time() + 600;
-    $payload = array_intersect_key($listing, array_flip(['alias', 'give', 'want']));
-    // 交換予定で確定している分は、別の相手との QR 交換には出さない
-    $committed = plan_commitments($pdo, $uid);
-    if ($committed) {
-        $capped = [];
-        foreach ($payload['give'] as $card) {
-            $left = (int)$card['quantity'] - (int)($committed[(int)$card['catalog_id']] ?? 0);
-            if ($left > 0) {
-                $card['quantity'] = $left;
-                $capped[] = $card;
-            }
-        }
-        $payload['give'] = $capped;
-        if (!$payload['give'] && !$payload['want']) json_out(['error' => 'trade_plan_conflict'], 409);
-    }
+    $available = exchangeable_listing($pdo, $uid, $listing);
+    $payload = array_intersect_key($available, array_flip(['alias', 'give', 'want']));
+    if (!$payload['give'] && !$payload['want']) json_out(['error' => 'trade_plan_conflict'], 409);
     // 渡す写真と枚数は、QR を見せる人（渡す側）が決める。募集にある枚数までの中から選ぶ
     if (array_key_exists('give', $body)) {
         $payload['give'] = exchange_pick($body['give'], $payload['give']);
@@ -250,10 +249,14 @@ function start_plan_exchange(PDO $pdo, int $uid, array $body, string $today): ne
         json_out(['error' => 'invalid_trade'], 400);
     }
     ensure_trade_plans_table($pdo);
-    $stmt = $pdo->prepare('SELECT * FROM trade_plans WHERE id = ? AND user_id = ?');
+    ensure_exchange_code_columns($pdo);
+    $pdo->beginTransaction();
+    $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+    $stmt = $pdo->prepare('SELECT * FROM trade_plans WHERE id = ? AND user_id = ?' . $lock);
     $stmt->execute([$planId, $uid]);
     $plan = $stmt->fetch();
     if (!$plan || $plan['status'] !== 'planned') json_out(['error' => 'plan_unavailable'], 404);
+    if (plan_any_applied($plan)) json_out(['error' => 'plan_already_applied'], 409);
     // 共有の交換予定は相手が決まっているので QR を使わず、ふたりの「受け渡し完了」で確定する
     if (($plan['thread_id'] ?? null) !== null) json_out(['error' => 'plan_shared_confirm'], 409);
     $alias = '';
@@ -280,6 +283,7 @@ function start_plan_exchange(PDO $pdo, int $uid, array $body, string $today): ne
         VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$exchange, $uid, $listingToken, $listingRevision, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $expires, $code]);
     $pdo->prepare('UPDATE trade_plans SET exchange_token = ?, updated_at = ? WHERE id = ?')
         ->execute([$exchange, time(), $planId]);
+    $pdo->commit();
     json_out(['token' => $exchange, 'expires_at' => $expires, 'code' => $code]);
 }
 
@@ -299,13 +303,13 @@ function exchange_partner_name(PDO $pdo, int $uid): string {
 /** pool（写真と上限枚数）の中から、選んだ写真と枚数だけを残す */
 function exchange_pick($input, array $pool): array {
     if ($input === null) return [];
-    if (!is_array($input) || count($input) > 30) json_out(['error' => 'invalid_trade'], 400);
+    if (!is_array($input)) json_out(['error' => 'invalid_trade'], 400);
     $byId = [];
     foreach ($pool as $card) $byId[(int)$card['catalog_id']] = $card;
     $chosen = [];
     foreach ($input as $item) {
         $id = filter_var($item['catalog_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $qty = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 99]]);
+        $qty = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
         if (!$id || !$qty || isset($chosen[$id]) || !isset($byId[$id]) || $qty > (int)$byId[$id]['quantity']) {
             json_out(['error' => 'invalid_trade'], 400);
         }
@@ -349,6 +353,7 @@ function complete_trade_exchange(PDO $pdo, int $uid, array $body, string $today)
     if (!$selGive && !$selWant) json_out(['error' => 'trade_items_required'], 400);
     ensure_exchange_code_columns($pdo);
     $name = exchange_partner_name($pdo, $uid);
+    ensure_trade_plans_table($pdo);
     $pdo->beginTransaction();
     $row = exchange_row($pdo, $token, true);
     if (!$row || ($row['partner_id'] !== null && (int)$row['partner_id'] !== $uid)) {
@@ -384,6 +389,7 @@ function confirm_trade_exchange(PDO $pdo, int $uid, array $body, string $today):
     $initial = exchange_row($pdo, $token);
     if (!$initial || (int)$initial['owner_id'] !== $uid || $initial['partner_id'] === null) json_out(['error' => 'exchange_unavailable'], 404);
     $partner = (int)$initial['partner_id'];
+    ensure_trade_plans_table($pdo);
     $pdo->beginTransaction();
     lock_collection($pdo, min($uid, $partner));
     lock_collection($pdo, max($uid, $partner));
@@ -405,6 +411,8 @@ function confirm_trade_exchange(PDO $pdo, int $uid, array $body, string $today):
     $selGive = $payload['give'];
     $selWant = json_decode((string)$row['proposal'], true, 512, JSON_THROW_ON_ERROR);
     $owner = $uid;
+    check_reserved_stock($pdo, $owner, $selGive, $payload['plan_id'] ?? '');
+    check_reserved_stock($pdo, $partner, $selWant);
     remove_trade_holdings($pdo, $owner, $selGive);
     remove_trade_holdings($pdo, $partner, $selWant);
     apply_collection_items($pdo, $owner, $selWant);
@@ -417,7 +425,9 @@ function confirm_trade_exchange(PDO $pdo, int $uid, array $body, string $today):
         $copy->execute([$token, $row['listing_token'], $owner, $card['catalog_id'], $token, $owner, $card['catalog_id']]);
     }
     // 募集は交換した分だけ減らす（両方空になったら decrement_listing 側で終了する）
-    decrement_listing($pdo, $owner, $selGive, $selWant);
+    if (empty($payload['plan_id']) || plan_reflects(plan_for_user($pdo, $payload['plan_id'], $owner, true)[0])) {
+        decrement_listing($pdo, $owner, $selGive, $selWant);
+    }
     $completed = time();
     $payload['give'] = $selGive;
     $payload['want'] = $selWant;

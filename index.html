@@ -4,46 +4,46 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>櫻フォト</title>
-<meta name="description" content="櫻坂46の生写真コレクションを管理するアプリ">
+<meta name="description" content="櫻フォトは櫻坂46の生写真を撮って登録できるコレクション管理アプリです。メンバーや衣装ごとのコンプ・ダブりを確認し、トレードの募集から交換予定までまとめて管理できます。">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf8f6">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171719">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fcf7f9">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1d1921">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="櫻フォト">
-<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=1">
+<link rel="icon" type="image/svg+xml" sizes="any" href="assets/icons/sakura-photo.svg?v=1">
 <link rel="preload" href="assets/fonts/zen-maru-gothic-900-subset.woff2?v=20261212-1" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/vendor/astryx-reset.css?v=20261113a">
-<link rel="stylesheet" href="assets/astryx-tokens.css?v=20261218-1">
-<link rel="stylesheet" href="assets/app.css?v=20261218-10">
+<link rel="stylesheet" href="assets/astryx-tokens.css?v=20261228-1">
+<link rel="stylesheet" href="assets/app.css?v=20261229-6">
+<link rel="stylesheet" href="assets/collection.css?v=20261229-4">
 </head>
 <body class="photos-app gated">
 <header class="app-header hidden">
-  <a class="brand" href="home"><img class="brand-icon" src="assets/brand/sakuraphoto-icon-90.png" width="30" height="30" alt="" decoding="async">櫻フォト</a>
+  <a class="brand" href="home"><img class="brand-icon" src="assets/icons/sakura-photo.svg?v=1" width="30" height="30" alt="" decoding="async">櫻フォト</a>
   <span class="nav-title" id="nav-title" aria-hidden="true"></span>
-  <button class="sync-pill hidden" id="sync-pill" type="button" aria-label="未同期の変更を送信" title="未同期の変更を送信"><i data-lucide="refresh-cw" aria-hidden="true"></i><span><b>0</b>件 未同期</span></button>
+  <button class="sync-pill hidden" id="sync-pill" type="button" aria-label="未同期の変更を送信" title="未同期の変更を送信"><i data-photo-icon="refresh-cw" aria-hidden="true"></i><span><b>0</b>件 未同期</span></button>
   <a class="acct-btn" href="settings" aria-label="設定（アカウント）">
     <span class="acct-avatar" id="acct-avatar">?</span>
-    <span class="verified-badge hidden" id="acct-verified"><i data-lucide="badge-check"></i></span>
+    <span class="verified-badge hidden" id="acct-verified"><i data-photo-icon="badge-check"></i></span>
   </a>
 </header>
 <nav class="tabbar bottom-tabbar hidden" aria-label="メイン">
-  <a class="tab-btn active" aria-current="page" href="home" data-tab="home" aria-label="一覧"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg><span class="tab-label">一覧</span></a>
-  <a class="tab-btn" href="add" data-tab="add" aria-label="追加"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M16 13H8m4-4v8M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10m3 2h4m-2-2v4"/></svg><span class="tab-label">追加</span></a>
-  <a class="tab-btn" href="trade" data-tab="trade" aria-label="トレード"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4M4 7h16m-4 6 4 4-4 4m4-4H4"/></svg><span class="tab-label">トレード</span></a>
-  <a class="tab-btn" href="messages" data-tab="messages" aria-label="メッセージ"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span class="tab-label">メッセージ</span></a>
-  <a class="tab-btn" href="settings" data-tab="settings" aria-label="設定"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="tab-label">設定</span></a>
+  <a class="tab-btn active" aria-current="page" href="home" data-tab="home" aria-label="一覧"><i data-photo-icon="images"></i><span class="tab-label">一覧</span></a>
+  <a class="tab-btn" href="add" data-tab="add" aria-label="追加"><i data-photo-icon="image-plus"></i><span class="tab-label">追加</span></a>
+  <a class="tab-btn" href="trade" data-tab="trade" aria-label="トレード"><i data-photo-icon="arrow-left-right"></i><span class="tab-label">トレード</span></a>
+  <a class="tab-btn" href="settings" data-tab="settings" aria-label="設定"><i data-photo-icon="settings"></i><span class="tab-label">設定</span></a>
   <div id="photo-nav-actions" class="photo-nav-actions" hidden>
     <button id="photo-action-cancel" class="photo-nav-cancel" type="button" aria-label="キャンセル">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      <i data-photo-icon="x"></i>
     </button>
     <button id="photo-action-primary" class="photo-nav-primary" type="button">
       <span></span>
-      <svg class="photo-nav-arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
-      <svg class="photo-nav-check" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+      <i data-photo-icon="arrow-right" class="photo-nav-arrow"></i>
+      <i data-photo-icon="check" class="photo-nav-check"></i>
     </button>
   </div>
 </nav>
@@ -51,17 +51,21 @@
 <template id="page-home">
 <main>
 <section id="view-home">
-    <a id="home-browse-back" class="ax-backlink hidden" href="home"><i data-lucide="arrow-left" aria-hidden="true"></i><span></span></a>
+    <a id="home-browse-back" class="ax-backlink hidden" href="home"><i data-photo-icon="arrow-left" aria-hidden="true"></i><span></span></a>
     <div class="page-heading collection-heading">
       <h1 id="home-title">コレクション</h1>
+      <a href="wishlist" class="home-wishes" aria-label="欲しい写真" title="欲しい写真"><i data-photo-icon="heart"></i></a>
+      <p class="collection-total"><small>所持</small><strong id="home-total">–</strong><small>枚</small></p>
     </div>
-    <div class="collection-stats" id="home-stats" aria-label="コレクションの集計">
-      <p class="collection-total"><small>記録</small><strong id="home-total">–</strong><small>枚</small></p>
+    <div class="collection-stats" id="home-stats" role="group" aria-label="所持状況で絞り込む">
       <button class="collection-stat" id="home-quick-complete" type="button" aria-pressed="false" disabled>
-        <small>コンプ</small><strong id="home-total-complete">–</strong><small>セット</small>
+        <small><i data-photo-icon="badge-check"></i>コンプ</small><strong id="home-total-complete">–</strong><small>セット</small>
+      </button>
+      <button class="collection-stat" id="home-quick-near" type="button" aria-pressed="false" disabled>
+        <small><i data-photo-icon="flower"></i>あと1ポーズ</small><strong id="home-total-near">–</strong><small>セット</small>
       </button>
       <button class="collection-stat" id="home-quick-duplicates" type="button" aria-pressed="false" disabled>
-        <small>ダブり</small><strong id="home-total-duplicates">–</strong><small>枚</small>
+        <small><i data-photo-icon="images"></i>ダブり</small><strong id="home-total-duplicates">–</strong><small>枚</small>
       </button>
     </div>
     <nav id="home-browse" class="collection-browse" aria-label="コレクションのページ">
@@ -72,11 +76,11 @@
     <div class="collection-sticky">
     <div class="collection-tools">
       <div class="search-field">
-        <i data-lucide="search" aria-hidden="true"></i>
+        <i data-photo-icon="search" aria-hidden="true"></i>
         <input id="home-search" class="search" type="search" aria-label="所持写真を検索" placeholder="名前・衣装・ポーズ" autocomplete="off" enterkeyhint="search">
       </div>
       <details id="home-filters" class="disclosure">
-        <summary>絞り込み<span id="home-active-filters" class="filter-indicator hidden">適用中</span></summary>
+        <summary><i data-photo-icon="sliders-horizontal"></i><span class="filter-title">絞り込み</span><span id="home-active-filters" class="filter-indicator hidden">適用中</span></summary>
         <div class="disclosure-content">
           <label class="field-label" id="home-member-field">メンバー
             <select id="home-member"><option value="">全員</option></select>
@@ -95,9 +99,9 @@
     <div class="collection-results-bar">
       <p class="summary collection-summary" id="home-summary" role="status"></p>
       <div class="view-toggle" id="home-view-toggle" role="group" aria-label="表示形式">
-        <button id="view-btn-table" type="button"><i data-lucide="table"></i>リスト</button>
-        <button id="view-btn-grid" type="button"><i data-lucide="layout-grid"></i>グリッド</button>
-        <button id="view-btn-matrix" type="button"><i data-lucide="grid-3x3" aria-hidden="true"></i>所持表</button>
+        <button id="view-btn-table" type="button"><i data-photo-icon="table"></i>リスト</button>
+        <button id="view-btn-grid" type="button"><i data-photo-icon="layout-grid"></i>グリッド</button>
+        <button id="view-btn-matrix" type="button"><i data-photo-icon="grid-3x3" aria-hidden="true"></i>所持表</button>
       </div>
       <button type="button" id="home-clear" class="btn ghost home-clear hidden" aria-label="絞り込みを解除">解除</button>
     </div>
@@ -112,6 +116,8 @@
         <label class="field-label">所持状況
           <select id="matrix-filter">
             <option value="all">すべて</option>
+            <option value="near">あと1ポーズ</option>
+            <option value="duplicates">ダブりあり</option>
             <option value="missing">未所持あり</option>
             <option value="none">すべて未所持</option>
             <option value="complete">コンプリート</option>
@@ -126,7 +132,7 @@
         </label>
       </div>
       <p id="matrix-status" class="muted hidden" role="status"></p>
-      <button id="matrix-retry" class="btn hidden" type="button"><i data-lucide="refresh-cw" aria-hidden="true"></i>再試行</button>
+      <button id="matrix-retry" class="btn hidden" type="button"><i data-photo-icon="refresh-cw" aria-hidden="true"></i>再試行</button>
       <div id="matrix-progress" class="matrix-progress hidden">
         <div><strong id="matrix-collected"></strong><span id="matrix-complete"></span></div>
         <progress id="matrix-progress-bar" aria-label="カタログ掲載ポーズの収集率" max="1" value="0"></progress>
@@ -135,7 +141,7 @@
     </section>
     <p class="muted center hidden" id="home-noresult" role="status">条件に合う登録がありません。 <button type="button" id="home-noresult-clear" class="btn ghost">絞り込みを解除</button></p>
     <div class="empty-panel hidden" id="home-empty">
-      <span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4L8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg></span>
+      <span class="empty-icon" aria-hidden="true"><i data-photo-icon="camera"></i></span>
       <p role="status">まだ生写真が登録されていません</p>
       <p>手持ちの写真を何枚か並べて撮るだけで、まとめて登録できます。</p>
       <div class="empty-actions">
@@ -148,12 +154,12 @@
 <!-- 詳細モーダル -->
 <div id="detail-modal" class="modal hidden">
   <div class="modal-body" role="dialog" aria-modal="true" aria-labelledby="detail-meta" tabindex="-1">
-    <button type="button" class="modal-close" id="detail-close" aria-label="閉じる"><i data-lucide="x"></i></button>
+    <button type="button" class="modal-close" id="detail-close" aria-label="閉じる"><i data-photo-icon="x"></i></button>
     <div class="detail-heading">
     <button type="button" id="detail-img-wrap" class="detail-img-wrap skeleton" aria-label="写真を拡大">
       <img id="detail-img" alt="" decoding="async">
     </button>
-    <dialog id="detail-zoom" autofocus class="drive-popup" aria-label="写真の拡大"><button type="button" class="dialog-close-x" id="detail-zoom-close" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button><img id="detail-zoom-img" alt="生写真" decoding="async"></dialog>
+    <dialog id="detail-zoom" autofocus class="drive-popup" aria-label="写真の拡大"><button type="button" class="dialog-close-x" id="detail-zoom-close" aria-label="閉じる"><i data-photo-icon="x"></i></button><img id="detail-zoom-img" alt="生写真" decoding="async"></dialog>
     <div id="detail-meta"><strong id="detail-member"></strong><span id="detail-kind"></span><span id="detail-pose"></span></div>
     </div>
     <div id="detail-images-wrap" class="detail-images-wrap hidden">
@@ -162,27 +168,32 @@
     </div>
     <div class="qty-row">
       <span id="detail-qty-label">所持枚数</span>
-      <button class="qty-btn" id="dq-minus" type="button" aria-label="所持枚数を1枚減らす">−</button>
+      <button class="qty-btn" id="dq-minus" type="button" aria-label="所持枚数を1枚減らす"><i data-photo-icon="minus"></i></button>
       <button class="qty-num" id="dq-num" type="button" aria-label="所持枚数 1枚、枚数を入力">1</button>
-      <button class="qty-btn" id="dq-plus" type="button" aria-label="所持枚数を1枚増やす">＋</button>
+      <button class="qty-btn" id="dq-plus" type="button" aria-label="所持枚数を1枚増やす"><i data-photo-icon="plus"></i></button>
     </div>
     <label class="detail-date-row" for="detail-acquired">
       <span>取得日</span>
-      <input id="detail-acquired" type="date" min="2000-01-01">
+      <span class="detail-date-control">
+        <i data-photo-icon="calendar-days"></i><span id="detail-date-text" aria-hidden="true">未設定</span>
+        <input id="detail-acquired" type="date" aria-label="取得日" min="2000-01-01">
+      </span>
     </label>
     <section id="detail-transfer">
       <p id="detail-transfer-state" role="status"></p>
+      <a class="btn block hidden" id="detail-transfer-view" href="trade?compose=1">譲るリストを確認<i data-photo-icon="chevron-right"></i></a>
       <button type="button" class="btn primary block" id="detail-trade" aria-expanded="false" aria-controls="detail-transfer-form">
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h11M3 12h7M3 19h7M17 11v10M12 16h10"/></svg>譲渡に追加
+        <i data-photo-icon="list-plus"></i>譲るリストに追加
       </button>
       <form class="hidden" id="detail-transfer-form">
-        <label class="field-label" for="detail-transfer-qty">追加する枚数</label>
+        <div class="transfer-heading"><strong>譲るリストに追加</strong><span id="detail-transfer-left"></span></div>
         <div class="detail-stepper">
-          <button type="button" class="btn" id="detail-transfer-minus" aria-label="譲渡を1枚減らす">−</button>
-          <input id="detail-transfer-qty" type="number" min="1" step="1" inputmode="numeric" required>
-          <button type="button" class="btn" id="detail-transfer-plus" aria-label="譲渡を1枚増やす">＋</button>
+          <button type="button" class="qty-btn" id="detail-transfer-minus" aria-label="譲る枚数を1枚減らす"><i data-photo-icon="minus"></i></button>
+          <button type="button" id="detail-transfer-qty" aria-haspopup="dialog" class="qty-num">1</button>
+          <button type="button" class="qty-btn" id="detail-transfer-plus" aria-label="譲る枚数を1枚増やす"><i data-photo-icon="plus"></i></button>
         </div>
-        <p class="muted">この端末の募集下書きに追加します。公開・更新はトレード画面から行えます。</p>
+        <button type="button" id="detail-transfer-spares" class="btn ghost block">1枚残して譲る</button>
+        <p class="muted">募集の下書きに保存します。公開はトレード画面から。</p>
         <div class="actions">
           <button type="button" class="btn" id="detail-transfer-cancel">キャンセル</button>
           <button type="submit" class="btn primary" id="detail-transfer-save">追加する</button>
@@ -190,25 +201,25 @@
       </form>
     </section>
     <div class="actions" id="detail-more">
-      <button type="button" class="btn" id="btn-export"><i data-lucide="download"></i>原画を保存</button>
-      <button type="button" class="btn danger hidden" id="btn-detach"><i data-lucide="trash-2"></i>画像を削除</button>
+      <button type="button" class="btn" id="btn-export"><i data-photo-icon="download"></i>原画を保存</button>
+      <button type="button" class="btn danger hidden" id="btn-detach"><i data-photo-icon="trash-2"></i>画像を削除</button>
       <a class="btn hidden" id="detail-attach">画像を付ける</a>
       <button class="btn hidden" id="detail-connect" type="button">Driveに接続して画像を見る</button>
       <a class="btn ghost" id="detail-add-copy">同じポーズを追加</a>
       <button type="button" class="btn ghost" id="btn-delete-holding">所持記録を削除</button>
-      <button type="button" class="btn danger" id="btn-delete-all"><i data-lucide="trash-2"></i>すべて削除</button>
+      <button type="button" class="btn danger" id="btn-delete-all"><i data-photo-icon="trash-2"></i>すべて削除</button>
     </div>
   </div>
 </div>
 
 <dialog id="pose-add" autofocus class="drive-popup" aria-labelledby="pose-add-title">
   <form id="pose-add-form" class="trade-fields">
-    <button type="button" class="dialog-close-x" id="pose-add-close" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <button type="button" class="dialog-close-x" id="pose-add-close" aria-label="閉じる"><i data-photo-icon="x"></i></button>
     <h2 id="pose-add-title">ポーズを追加</h2>
     <p id="pose-add-label"></p>
     <label class="field-label" for="pose-add-quantity">枚数</label>
-    <div class="detail-stepper pose-add-stepper"><button type="button" class="btn" data-pose-step="-1" aria-label="枚数を1枚減らす">−</button><input id="pose-add-quantity" type="number" inputmode="numeric" min="1" max="999" step="1" enterkeyhint="done" required><button type="button" class="btn" data-pose-step="1" aria-label="枚数を1枚増やす">＋</button></div>
-    <div class="field-label"><span>画像（任意）</span><div class="file-picker"><label class="file-picker-btn"><input id="pose-add-file" type="file" accept="image/*"><i data-lucide="image-plus" aria-hidden="true"></i><span class="file-picker-action">画像を選ぶ</span><span class="file-picker-name">選択されていません</span></label><button type="button" class="file-picker-clear hidden" aria-label="選んだ画像を外す"><i data-lucide="x" aria-hidden="true"></i></button></div></div>
+    <div class="detail-stepper pose-add-stepper"><button type="button" class="btn" data-pose-step="-1" aria-label="枚数を1枚減らす"><i data-photo-icon="minus"></i></button><input id="pose-add-quantity" type="number" inputmode="numeric" min="1" max="999" step="1" enterkeyhint="done" required><button type="button" class="btn" data-pose-step="1" aria-label="枚数を1枚増やす"><i data-photo-icon="plus"></i></button></div>
+    <div class="field-label"><span>画像（任意）</span><div class="file-picker"><label class="file-picker-btn"><input id="pose-add-file" type="file" accept="image/*"><i data-photo-icon="image-plus" aria-hidden="true"></i><span class="file-picker-action">画像を選ぶ</span><span class="file-picker-name">選択されていません</span></label><button type="button" class="file-picker-clear hidden" aria-label="選んだ画像を外す"><i data-photo-icon="x" aria-hidden="true"></i></button></div></div>
     <p class="muted" id="pose-add-draft-status" role="status"></p>
     <p id="pose-add-error" class="error" role="alert"></p>
     <div class="drive-popup-actions">
@@ -220,7 +231,7 @@
 
 <template id="page-wishlist">
 <main id="view-wishlist">
-  <a class="ax-backlink" href="trade"><i data-lucide="arrow-left" aria-hidden="true"></i><span>トレード</span></a>
+  <a class="ax-backlink" href="home"><i data-photo-icon="arrow-left" aria-hidden="true"></i><span>コレクション</span></a>
   <div class="page-heading">
     <h1>欲しい写真</h1>
   </div>
@@ -232,7 +243,7 @@
     <p class="muted" id="wish-search-status" role="status"></p>
     <div id="wish-candidates" class="wish-candidates"></div>
   </section>
-  <p class="muted" id="wish-count" role="status"></p>
+  <div class="wish-list-head"><h2>欲しい写真リスト</h2><span class="muted" id="wish-count" role="status"></span></div>
   <div id="wish-list" class="wish-list"></div>
 </main>
 </template>
@@ -246,19 +257,19 @@
         <span class="muted" id="add-resume-meta"></span>
       </div>
       <div class="add-resume-actions">
-        <button class="btn primary" id="add-resume-button" type="button"><i data-lucide="history" aria-hidden="true"></i>下書きから再開</button>
+        <button class="btn primary" id="add-resume-button" type="button"><i data-photo-icon="history" aria-hidden="true"></i>下書きから再開</button>
         <button class="btn ghost" id="add-resume-delete" type="button">削除</button>
       </div>
     </div>
-    <a id="add-collection-back" class="ax-backlink hidden" href="home"><i data-lucide="arrow-left" aria-hidden="true"></i><span></span></a>
+    <a id="add-collection-back" class="ax-backlink hidden" href="home"><i data-photo-icon="arrow-left" aria-hidden="true"></i><span></span></a>
     <div class="photo-draft-tools" id="add-draft-tools">
-      <button class="btn ghost" id="add-draft-save" type="button"><i data-lucide="bookmark"></i>下書きを保存</button>
-      <button class="btn hidden" id="add-draft-resume" type="button"><i data-lucide="history"></i>下書きを再開</button>
-      <button class="btn ghost hidden" id="add-draft-delete" type="button"><i data-lucide="x"></i>下書きを削除</button>
+      <button class="btn ghost" id="add-draft-save" type="button"><i data-photo-icon="bookmark"></i>下書きを保存</button>
+      <button class="btn hidden" id="add-draft-resume" type="button"><i data-photo-icon="history"></i>下書きを再開</button>
+      <button class="btn ghost hidden" id="add-draft-delete" type="button"><i data-photo-icon="x"></i>下書きを削除</button>
       <p class="muted" id="add-draft-status" role="status"></p>
     </div>
     <dialog id="text-add-dialog" class="drive-popup text-add-dialog" aria-labelledby="text-add-title">
-      <button type="button" class="dialog-close-x" aria-label="閉じる" id="text-add-close">×</button>
+      <button type="button" class="dialog-close-x" aria-label="閉じる" id="text-add-close"><i data-photo-icon="x"></i></button>
       <h2 id="text-add-title">テキスト・ファイルから追加</h2>
       <div class="text-add-body">
         <label class="field-label">ファイルを選択（UTF-8）<input type="file" id="text-add-file" accept=".txt,.csv,.tsv,text/plain,text/csv"></label>
@@ -274,32 +285,32 @@
     </dialog>
     <div id="add-step-select">
       <div class="add-hero">
-        <img class="add-hero-icon" src="assets/brand/sakuraphoto-icon-90.png" width="56" height="56" alt="" decoding="async">
+        <img class="add-hero-icon" src="assets/icons/sakura-photo.svg?v=1" width="56" height="56" alt="" decoding="async">
         <h1>生写真を追加</h1>
         <p>撮るだけで、名前・衣装・ポーズを読み取ります</p>
       </div>
       <div class="add-choices" id="add-center">
-        <p class="hand-note add-hand-note">何枚か並べて撮ってもOK<svg aria-hidden="true" viewBox="0 0 32 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4c9 0 17 5 20 17"/><path d="m17 17 6 5 3-7"/></svg></p>
+        <p class="hand-note add-hand-note">何枚か並べて撮ってもOK<i data-photo-icon="arrow-bend"></i></p>
         <div class="frame-panel add-frame">
           <div class="frame-head"><span class="add-frame-auto">自動で切り取り・読み取り</span></div>
           <div class="frame-inner">
-            <button class="add-drop" id="src-library" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="15" height="15" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12m-11-6 4-4 3 3 2-2 6 6"/><circle cx="15" cy="8" r="1"/></svg><strong>画像を選ぶ</strong><span>複数枚まとめて選べます<span class="add-drop-desktop">・ここにドロップも可</span></span></button>
+            <button class="add-drop" id="src-library" type="button"><i data-photo-icon="images"></i><strong>画像を選ぶ</strong><span>複数枚まとめて選べます<span class="add-drop-desktop">・ここにドロップも可</span></span></button>
             <div class="add-frame-actions">
-              <button class="btn primary" id="src-camera" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4L8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>撮影する</button>
+              <button class="btn primary" id="src-camera" type="button"><i data-photo-icon="camera"></i>撮影する</button>
             </div>
           </div>
         </div>
         <p class="add-photo-note">名前の帯が写っていれば、メンバー・衣装・ポーズを自動で読み取ります。読み取れなかった写真は、次の確認画面で選べます。</p>
         <div class="add-more" role="group" aria-label="ほかの追加方法">
-          <button class="dash-panel add-more-item" id="btn-add-manual" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h9m-9 6h9m5-6v8m-4-4h8"/></svg><strong>カタログから選ぶ</strong><span>種別とポーズを選んで登録</span></button>
-          <button class="dash-panel add-more-item" id="add-from-text" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h6"/></svg><strong>テキスト・ファイル</strong><span>一覧やCSVからまとめて追加</span></button>
+          <button class="dash-panel add-more-item" id="btn-add-manual" type="button"><i data-photo-icon="list-plus"></i><strong>カタログから選ぶ</strong><span>種別とポーズを選んで登録</span></button>
+          <button class="dash-panel add-more-item" id="add-from-text" type="button"><i data-photo-icon="file"></i><strong>テキスト・ファイル</strong><span>一覧やCSVからまとめて追加</span></button>
         </div>
         <a class="add-text-link" id="add-personal-link" href="add?mode=personal">カタログにない写真を手入力で登録</a>
-        <a class="add-text-link add-uploads-link" href="settings?uploads=1"><i data-lucide="cloud-upload" aria-hidden="true"></i>画像の保存状況を見る</a>
+        <a class="add-text-link add-uploads-link" href="settings?uploads=1"><i data-photo-icon="cloud-upload" aria-hidden="true"></i>画像の保存状況を見る</a>
         <div class="add-personal-draft hidden" id="add-personal-draft" role="status">
           <span>カタログにない写真の下書きがあります</span>
-          <a class="btn" href="add?mode=personal"><i data-lucide="arrow-right" aria-hidden="true"></i>続ける</a>
-          <button class="btn ghost" type="button" id="add-personal-draft-delete"><i data-lucide="trash-2" aria-hidden="true"></i>削除</button>
+          <a class="btn" href="add?mode=personal"><i data-photo-icon="arrow-right" aria-hidden="true"></i>続ける</a>
+          <button class="btn ghost" type="button" id="add-personal-draft-delete"><i data-photo-icon="trash-2" aria-hidden="true"></i>削除</button>
         </div>
       </div>
       <input id="file-camera" type="file" accept="image/*" capture="environment" hidden>
@@ -307,7 +318,7 @@
       <div id="image-section" class="hidden">
         <div class="section-heading">
           <h2 class="ax-h">選んだ画像</h2>
-          <button class="btn hidden" id="src-library-more" type="button"><i data-lucide="image-plus" aria-hidden="true"></i>画像を追加</button>
+          <button class="btn hidden" id="src-library-more" type="button"><i data-photo-icon="image-plus" aria-hidden="true"></i>画像を追加</button>
         </div>
         <label class="ax-toggle"><input type="checkbox" id="opt-autocrop" checked><span>自動で生写真の部分を切り取る</span></label>
         <p id="batch-progress" class="ax-progress hidden" role="status"></p>
@@ -327,7 +338,7 @@
       <p class="ax-progress" id="frames-status" role="status"></p>
       <div id="frames-list"></div>
       <div class="frames-actions">
-        <button class="btn" id="frames-add" type="button"><i data-lucide="plus"></i>切り取り枠を追加</button>
+        <button class="btn" id="frames-add" type="button"><i data-photo-icon="plus"></i>切り取り枠を追加</button>
         <button class="btn ghost" id="frames-back" type="button">画像の選択に戻る</button>
       </div>
     </div>
@@ -336,7 +347,7 @@
     <div id="add-step-confirm" class="hidden">
       <h1 class="ax-h">登録内容を確認</h1>
       <p class="ax-desc">要確認の写真から表示します。候補をタップして修正できます。</p>
-      <button id="bulk-open" class="btn hidden" type="button"><i data-lucide="images"></i>衣装・ポーズを一括設定</button>
+      <button id="bulk-open" class="btn hidden" type="button"><i data-photo-icon="images"></i>衣装・ポーズを一括設定</button>
       <p id="confirm-progress" class="ax-progress hidden" role="status"></p>
       <div id="confirm-list"></div>
       <p class="error hidden" id="save-error" role="alert"></p>
@@ -355,7 +366,7 @@
         <p id="m-picker-status" class="muted" role="status"></p>
         <div id="m-results"></div>
         <button class="btn block hidden" id="m-more-kinds" type="button">さらに表示</button>
-        <a id="m-personal" class="ax-backlink hidden" href="add?mode=personal"><i data-lucide="plus" aria-hidden="true"></i>カタログにない写真を登録</a>
+        <a id="m-personal" class="ax-backlink hidden" href="add?mode=personal"><i data-photo-icon="plus" aria-hidden="true"></i>カタログにない写真を登録</a>
       </div>
       <div id="m-detail" class="hidden">
         <div class="manual-picker-heading">
@@ -373,12 +384,12 @@
       </section>
       <p class="error" id="m-error" role="alert"></p>
       <dialog class="drive-popup manual-photo-dialog" id="m-photo-dialog" autofocus aria-labelledby="m-photo-title">
-        <button class="dialog-close-x" type="button" id="m-photo-close" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <button class="dialog-close-x" type="button" id="m-photo-close" aria-label="閉じる"><i data-photo-icon="x"></i></button>
         <h2 id="m-photo-title"></h2>
         <img id="m-photo-preview" alt="" decoding="async">
         <p class="muted" id="m-photo-crop-note" role="status"></p>
         <div class="drive-popup-actions">
-          <button class="btn primary" type="button" id="m-photo-crop"><i data-lucide="crop" aria-hidden="true"></i>切り抜く範囲を調整</button>
+          <button class="btn primary" type="button" id="m-photo-crop"><i data-photo-icon="crop" aria-hidden="true"></i>切り抜く範囲を調整</button>
           <button class="btn" type="button" id="m-photo-replace">画像を変更</button>
           <button class="btn ghost" type="button" id="m-photo-remove">画像を外す</button>
         </div>
@@ -390,7 +401,7 @@
       <h1>画像を付ける</h1>
       <p id="attach-card"></p>
       <p class="muted" id="attach-draft-status" role="status"></p>
-      <div class="field-label"><span>生写真の画像</span><div class="file-picker"><label class="file-picker-btn"><input id="attach-file" type="file" accept="image/*"><i data-lucide="image-plus" aria-hidden="true"></i><span class="file-picker-action">画像を選ぶ</span><span class="file-picker-name">選択されていません</span></label><button type="button" class="file-picker-clear hidden" aria-label="選んだ画像を外す"><i data-lucide="x" aria-hidden="true"></i></button></div></div>
+      <div class="field-label"><span>生写真の画像</span><div class="file-picker"><label class="file-picker-btn"><input id="attach-file" type="file" accept="image/*"><i data-photo-icon="image-plus" aria-hidden="true"></i><span class="file-picker-action">画像を選ぶ</span><span class="file-picker-name">選択されていません</span></label><button type="button" class="file-picker-clear hidden" aria-label="選んだ画像を外す"><i data-photo-icon="x" aria-hidden="true"></i></button></div></div>
       <img id="attach-preview" class="ax-photo hidden" alt="添付する画像のプレビュー" decoding="async">
       <button id="attach-save" type="button" class="btn primary" disabled>画像を保存</button>
       <p id="attach-error" class="error" role="alert"></p>
@@ -408,11 +419,11 @@
           <button class="btn" type="button" aria-pressed="false">ヨリ</button><button class="btn" type="button" aria-pressed="false">チュウ</button>
           <button class="btn" type="button" aria-pressed="false">座り</button><button class="btn" type="button" aria-pressed="false">ヒキ</button>
         </div>
-        <div class="field-label"><span>画像（任意）</span><div class="file-picker"><label class="file-picker-btn"><input id="personal-image" type="file" accept="image/*"><i data-lucide="image-plus" aria-hidden="true"></i><span class="file-picker-action">画像を選ぶ</span><span class="file-picker-name">選択されていません</span></label><button type="button" class="file-picker-clear hidden" aria-label="選んだ画像を外す"><i data-lucide="x" aria-hidden="true"></i></button></div></div>
+        <div class="field-label"><span>画像（任意）</span><div class="file-picker"><label class="file-picker-btn"><input id="personal-image" type="file" accept="image/*"><i data-photo-icon="image-plus" aria-hidden="true"></i><span class="file-picker-action">画像を選ぶ</span><span class="file-picker-name">選択されていません</span></label><button type="button" class="file-picker-clear hidden" aria-label="選んだ画像を外す"><i data-photo-icon="x" aria-hidden="true"></i></button></div></div>
         <img id="personal-preview" class="ax-photo hidden" alt="登録する画像のプレビュー" decoding="async">
         <p class="muted" id="personal-draft-status" role="status"></p>
         <p id="personal-error" class="error" role="alert"></p>
-        <button type="submit" class="btn primary" id="personal-save"><i data-lucide="check" aria-hidden="true"></i>コレクションに登録</button>
+        <button type="submit" class="btn primary" id="personal-save"><i data-photo-icon="check" aria-hidden="true"></i>コレクションに登録</button>
       </form>
     </section>
   </section>
@@ -423,7 +434,7 @@
   <div class="ax-sheet">
     <div class="ax-sheet-handle" aria-hidden="true"></div>
     <div class="ax-sheet-head"><strong id="bulk-title">衣装・ポーズを一括設定</strong>
-      <button class="dialog-close-x" id="bulk-cancel" type="button" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <button class="dialog-close-x" id="bulk-cancel" type="button" aria-label="閉じる"><i data-photo-icon="x"></i></button></div>
     <div id="bulk-scroll" class="ax-sheet-list">
       <label class="check-round"><input type="checkbox" id="bulk-all">すべて選択</label>
       <div id="bulk-photos"></div>
@@ -440,7 +451,7 @@
     <div class="ax-sheet-handle" aria-hidden="true"></div>
     <div class="ax-sheet-head">
       <strong id="kind-sheet-title">衣装を選ぶ</strong>
-      <button class="dialog-close-x" id="kind-sheet-close" type="button" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="dialog-close-x" id="kind-sheet-close" type="button" aria-label="閉じる"><i data-photo-icon="x"></i></button>
     </div>
     <div class="ax-chips" id="kind-sheet-chips"></div>
     <button type="button" id="kind-sheet-back" class="ax-backlink hidden">メンバー選択に戻る</button>
@@ -453,11 +464,11 @@
 <dialog id="crop-editor" class="crop-editor hidden" aria-labelledby="crop-title">
   <div class="crop-head">
     <button class="btn ghost" id="crop-cancel" type="button" aria-label="切り取りをキャンセル">
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      <i data-photo-icon="x"></i>
       <span>キャンセル</span>
     </button>
     <strong id="crop-title">切り取り</strong>
-    <button class="btn primary" id="crop-apply" type="button"><i data-lucide="check"></i><span>完了</span></button>
+    <button class="btn primary" id="crop-apply" type="button"><i data-photo-icon="check"></i><span>完了</span></button>
   </div>
   <p class="crop-hint" id="crop-status" role="status">四隅や辺の ● をドラッグするか、「枠を描く」でなぞってください</p>
   <div class="crop-stage">
@@ -468,13 +479,13 @@
   </div>
   <div class="crop-strip hidden" id="crop-strip" role="group" aria-label="切り取った写真"></div>
   <div class="crop-tools">
-    <button class="btn" id="crop-draw" type="button" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z" stroke-dasharray="4 3"/></svg><span>枠を描く</span></button>
-    <button class="btn" id="crop-zoom-out" type="button" aria-label="縮小"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/></svg></button>
-    <button class="btn" id="crop-zoom-in" type="button" aria-label="拡大"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6M8 11h6"/></svg></button>
-    <button class="btn" id="crop-auto" type="button"><i data-lucide="scan"></i>自動で検出</button>
-    <button class="btn" id="crop-reset" type="button"><i data-lucide="rotate-ccw"></i>枠を戻す</button>
-    <button class="btn hidden" id="crop-remove" type="button"><i data-lucide="x"></i>この切り取りを外す</button>
-    <button class="btn" id="crop-next" type="button"><i data-lucide="plus"></i><span>切り取って次へ</span></button>
+    <button class="btn" id="crop-draw" type="button" aria-pressed="false"><i data-photo-icon="scan"></i><span>枠を描く</span></button>
+    <button class="btn" id="crop-zoom-out" type="button" aria-label="縮小"><i data-photo-icon="zoom-out"></i></button>
+    <button class="btn" id="crop-zoom-in" type="button" aria-label="拡大"><i data-photo-icon="zoom-in"></i></button>
+    <button class="btn" id="crop-auto" type="button"><i data-photo-icon="scan"></i>自動で検出</button>
+    <button class="btn" id="crop-reset" type="button"><i data-photo-icon="rotate-ccw"></i>枠を戻す</button>
+    <button class="btn hidden" id="crop-remove" type="button"><i data-photo-icon="x"></i>この切り取りを外す</button>
+    <button class="btn" id="crop-next" type="button"><i data-photo-icon="plus"></i><span>切り取って次へ</span></button>
   </div>
 </dialog>
 
@@ -483,11 +494,11 @@
   <div class="save-box">
     <div class="save-state">
       <div class="fl-spinner save-spinner"></div>
-      <svg class="check save-check" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-16"/></svg>
-      <span class="save-warn"><i data-lucide="alert-triangle"></i></span>
+      <svg class="check save-check" aria-hidden="true" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M12 26Q17 29 20 34Q22 36 24 34L39 17"/></svg>
+      <span class="save-warn"><i data-photo-icon="alert-triangle"></i></span>
     </div>
     <p id="saving-text" role="status">暗号化して保存しています…</p>
-    <div id="saving-actions" class="hidden"><button class="btn" id="saving-retry" type="button"><i data-lucide="refresh-cw"></i>再試行</button><button class="btn" id="saving-close" type="button">登録内容に戻る</button></div>
+    <div id="saving-actions" class="hidden"><button class="btn" id="saving-retry" type="button"><i data-photo-icon="refresh-cw"></i>再試行</button><button class="btn" id="saving-close" type="button">登録内容に戻る</button></div>
   </div>
 </div>
 </template>
@@ -496,10 +507,10 @@
 <main id="view-trade">
   <div class="page-heading">
     <h1 id="trade-page-title">トレード</h1>
-    <a class="btn ghost trade-detail-back hidden" id="trade-detail-back" href="trade"><i data-lucide="arrow-left" aria-hidden="true"></i><span>募集一覧へ</span></a>
+    <a class="btn ghost trade-detail-back hidden" id="trade-detail-back" href="trade"><i data-photo-icon="arrow-left" aria-hidden="true"></i><span>募集一覧へ</span></a>
     <div class="collection-heading-actions">
         <a class="btn wish-home-link trade-wishlist-link" href="wishlist" aria-label="欲しい写真">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 14.6 12 22l-7.5-7.4a4.9 4.9 0 1 1 7.5-6.2 4.9 4.9 0 1 1 7.5 6.2Z"/></svg>
+          <i data-photo-icon="heart"></i>
           <span>欲しい写真</span>
         </a>
     </div>
@@ -508,23 +519,31 @@
   <div class="trade-actionbar hidden" id="trade-panel">
     <div class="trade-panel-actions" id="trade-panel-tiles">
       <button class="btn" id="trade-compose" type="button" disabled>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <i data-photo-icon="plus"></i>
         <span>募集を作る</span>
       </button>
       <button class="btn" id="trade-panel-qr" type="button" aria-haspopup="dialog">
-        <i data-lucide="arrow-left-right" aria-hidden="true"></i><span>交換</span>
+        <i data-photo-icon="arrow-left-right" aria-hidden="true"></i><span>交換</span>
       </button>
-      <button class="btn hidden" id="trade-plans" type="button" aria-label="交換予定"><i data-lucide="calendar-clock" aria-hidden="true"></i><span>交換予定</span></button>
-      <button class="btn hidden" id="trade-history" type="button" aria-label="交換履歴"><i data-lucide="history" aria-hidden="true"></i><span>履歴</span></button>
+      <button class="btn hidden" id="trade-plans" type="button" aria-label="交換予定"><i data-photo-icon="calendar-clock" aria-hidden="true"></i><span>交換予定</span></button>
+      <button class="btn hidden" id="trade-history" type="button" aria-label="交換履歴"><i data-photo-icon="history" aria-hidden="true"></i><span>履歴</span></button>
     </div>
   </div>
   <section id="trade-board" aria-labelledby="trade-board-title">
-    <div class="trade-board-heading"><h2>募集</h2><span id="trade-count" class="muted" role="status"></span></div>
+    <button id="trade-tour" class="trade-tour" type="button" aria-haspopup="dialog" hidden>
+      <img src="assets/guide/sakura.webp?v=1" width="46" height="46" alt="">トレードが初めての方へ<i data-photo-icon="chevron-right"></i>
+    </button>
+    <div class="trade-board-heading"><h2>募集</h2><button type="button" id="trade-match-toggle" hidden aria-pressed="false">一致候補だけ</button><span id="trade-count" class="muted" role="status"></span></div>
+    <div id="trade-shortcuts" role="group" aria-label="渡し方で絞り込む" hidden>
+      <button type="button" data-method="today">今日の公演</button>
+      <button type="button" data-method="live">手渡し</button>
+      <button type="button" data-method="mail">郵送</button>
+    </div>
     <div class="trade-board-tools">
       <h2 id="trade-board-title" class="screen-reader-only">募集中のトレード</h2>
       <div id="trade-filters" class="trade-tools">
         <button id="trade-filter-open" class="btn" type="button" aria-haspopup="dialog" aria-label="絞り込み">
-          <i data-lucide="sliders-horizontal" aria-hidden="true"></i><span id="trade-active-filters" class="filter-indicator hidden">適用中</span>
+          <i data-photo-icon="sliders-horizontal" aria-hidden="true"></i><span id="trade-active-filters" class="filter-indicator hidden">適用中</span>
         </button>
       </div>
     <div class="trade-view-toggle" role="group" aria-label="募集の並び">
@@ -532,22 +551,22 @@
       <button type="button" class="btn" id="trade-view-kind" aria-pressed="false">衣装ごと</button>
     </div>
       <button class="btn" id="trade-refresh" type="button" aria-label="募集を更新">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5"/></svg>
+        <i data-photo-icon="refresh-cw"></i>
       </button>
     </div>
     <dialog id="trade-filter-panel" class="drive-popup trade-filter-sheet" aria-labelledby="trade-filter-title">
-      <button type="button" class="dialog-close-x" id="trade-filter-close" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button type="button" class="dialog-close-x" id="trade-filter-close" aria-label="閉じる"><i data-photo-icon="x"></i></button>
       <h2 id="trade-filter-title" tabindex="-1">募集を絞り込む</h2>
       <p class="muted trade-hint">条件を変えると、募集一覧へすぐ反映されます。</p>
-      <button class="btn trade-today-filter" type="button" id="trade-today" aria-pressed="false"><i data-lucide="calendar-days" aria-hidden="true"></i>今日の公演</button>
+      <button class="btn trade-today-filter" type="button" id="trade-today" aria-pressed="false"><i data-photo-icon="calendar-days" aria-hidden="true"></i>今日の公演</button>
       <div class="trade-filters">
             <label class="field-label">渡し方
               <select id="trade-mode"><option value="">すべて</option><option value="live">公演日の手渡し</option><option value="mail">郵送</option></select>
             </label>
             <label class="field-label hidden" id="trade-date-filter">公演日<input type="date" id="trade-date"></label>
             <label class="field-label hidden" id="trade-event-filter">公演名・会場<input type="search" id="trade-event-search" placeholder="公演名・会場名" autocomplete="off" enterkeyhint="search"></label>
-            <label class="field-label">相手の譲<input type="search" id="trade-find-give" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
-            <label class="field-label">相手の求<input type="search" id="trade-find-want" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
+            <label class="field-label">受け取りたい写真（相手の譲）<input type="search" id="trade-find-give" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
+            <label class="field-label">渡せる写真（相手の求）<input type="search" id="trade-find-want" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
             <label class="field-label">並び順
               <select id="trade-sort">
                 <option value="match">候補が合う順</option>
@@ -574,15 +593,15 @@
   <form id="trade-editor" class="hidden">
     <div class="section-heading"><h2 id="trade-editor-title">募集を作る</h2><button class="btn" id="trade-cancel" type="button">募集一覧に戻る</button></div>
     <p id="trade-draft-status" class="muted trade-hint" role="status"></p>
-    <p class="muted trade-hint trade-editor-hint">譲る写真・欲しい写真は、どちらか片方だけでも募集できます。</p>
+    <p class="muted trade-hint trade-editor-hint">譲る写真・求める写真は、どちらか片方だけでも募集できます。</p>
     <div class="trade-create-progress" id="trade-create-progress">
       <nav class="trade-create-steps" aria-label="募集作成の手順">
         <button class="trade-create-step" type="button" data-trade-step-go="1"><span class="trade-create-step-num">1</span><span>譲る</span></button>
-        <button class="trade-create-step" type="button" data-trade-step-go="2"><span class="trade-create-step-num">2</span><span>欲しい</span></button>
+        <button class="trade-create-step" type="button" data-trade-step-go="2"><span class="trade-create-step-num">2</span><span>求める</span></button>
         <button class="trade-create-step" type="button" data-trade-step-go="3"><span class="trade-create-step-num">3</span><span>受渡し</span></button>
         <button class="trade-create-step" type="button" data-trade-step-go="4"><span class="trade-create-step-num">4</span><span>公開</span></button>
       </nav>
-      <p class="trade-create-step-label" id="trade-create-step-label" role="status" aria-live="polite">ステップ1 / 4：譲れる写真</p>
+      <p class="trade-create-step-label" id="trade-create-step-label" role="status" aria-live="polite">ステップ1 / 4：譲る写真</p>
       <div class="trade-create-progress-track" role="progressbar" aria-label="募集作成の進み具合" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1"><span id="trade-create-progress-fill"></span></div>
       <p id="trade-step-error" class="error trade-step-error" role="alert"></p>
     </div>
@@ -602,8 +621,8 @@
         <details class="disclosure import-image-options">
           <summary>画像から取り込む</summary>
           <div class="disclosure-content trade-import-files">
-            <button type="button" class="btn" id="import-choose-screenshot"><i data-lucide="image"></i>投稿のスクリーンショット</button>
-            <button type="button" class="btn" id="import-choose-photos"><i data-lucide="images"></i>生写真の画像</button>
+            <button type="button" class="btn" id="import-choose-screenshot"><i data-photo-icon="image"></i>投稿のスクリーンショット</button>
+            <button type="button" class="btn" id="import-choose-photos"><i data-photo-icon="images"></i>生写真の画像</button>
             <input id="import-screenshot" type="file" accept="image/*" hidden>
             <input id="import-photos" type="file" accept="image/*" multiple hidden>
           </div>
@@ -618,16 +637,20 @@
     </details>
     <div class="trade-columns">
       <section class="surface-panel" aria-labelledby="give-title" data-trade-step-panel="1">
-        <h3 id="give-title">譲れる写真 <span id="give-count" class="muted trade-picked-count"></span></h3>
-        <div class="trade-give-tools"><label class="check-control"><input type="checkbox" id="give-duplicates" checked> ダブりから選ぶ</label><button class="btn" id="give-add-duplicates" type="button">表示中のダブりを一括追加</button></div>
-        <p class="muted trade-hint trade-give-hint">「ダブりから選ぶ」をオフにすると、1枚しかない写真も選べます。</p>
+        <h3 id="give-title">譲る写真 <span id="give-count" class="muted trade-picked-count" tabindex="-1"></span></h3>
+        <div id="give-from-home" class="trade-picked-table"></div>
+        <div class="trade-give-tools"><label class="check-control"><input type="checkbox" id="give-duplicates" checked> ダブりのみ</label><button class="btn" id="give-add-duplicates" type="button">1枚ずつ残して追加</button></div>
+        <p class="muted trade-hint trade-give-hint">ポーズを選んで譲る枚数を決めます。</p>
         <label class="field-label">所持写真を検索<input type="search" id="give-query" placeholder="メンバー・衣装・ポーズ" autocomplete="off" enterkeyhint="search"></label>
         <div class="trade-picker" id="give-options"></div>
         <div id="give-picked" class="trade-picked-table"></div>
       </section>
       <section class="surface-panel" aria-labelledby="want-title" data-trade-step-panel="2">
-        <h3 id="want-title">欲しい写真 <span id="want-count" class="muted trade-picked-count"></span></h3>
-        <div class="trade-give-tools"><button class="btn" id="want-add-comp" type="button">コンプに足りないポーズを追加</button></div>
+        <h3 id="want-title">求める写真 <span id="want-count" class="muted trade-picked-count" tabindex="-1"></span></h3>
+        <div class="want-sources">
+          <button class="btn" id="want-add-wishlist" type="button"><i data-photo-icon="heart"></i>欲しい写真から</button>
+          <button class="btn" id="want-add-comp" type="button"><i data-photo-icon="grid-3x3"></i>コンプのために</button>
+        </div>
         <label class="field-label">カタログを検索<input type="search" id="want-query" placeholder="例　谷口 ハロウィン" autocomplete="off" enterkeyhint="search"></label>
         <p class="muted trade-hint" id="want-status" role="status"></p>
         <div class="trade-picker" id="want-options"></div>
@@ -667,11 +690,11 @@
           <option value="link">共有リンクを知っている人だけ</option>
         </select>
       </label>
-      <p class="muted trade-hint">募集内容とXユーザー名は共有リンクを開いた人に表示されるので、住所などは個別にやり取りしてください。</p>
+      <p class="muted trade-hint">募集内容とXユーザー名は共有リンクを開いた人に表示されます。住所や電話番号は書かないでください。</p>
       <label class="check-control"><input type="checkbox" id="edit-listing-images">募集にも写真の画像を表示する</label>
       <p class="muted trade-hint">譲る写真のうち、Google Driveに画像を保存したものを募集を見た人に表示します。あとから取り下げられます。</p>
-      <label class="check-control"><input type="checkbox" id="edit-accept-messages" checked>櫻フォトでメッセージを受け付ける</label>
-      <p class="muted trade-hint">オフにすると、募集を見た人は櫻フォトのメッセージで相談できなくなります（Xユーザー名を載せていればXで連絡できます）。すでに始まっている会話は続けられます。</p>
+      <label class="check-control"><input type="checkbox" id="edit-accept-comments" checked>公開コメントを受け付ける</label>
+      <p class="muted trade-hint">公開募集でのみ利用できます。受付を止めても投稿済みのコメントは公開されます。</p>
       <label class="check-control"><input type="checkbox" id="edit-share-images" checked>交換した写真の画像も相手に渡す</label>
       <p class="muted trade-hint">QRで交換すると、Google Driveに保存した画像を相手が受け取れます（櫻フォトには複製しません）。</p>
     </section>
@@ -687,7 +710,7 @@
           <label data-mail-term><input type="checkbox" value="sameday"><span>同日発送</span></label>
           <label data-mail-term><input type="checkbox" value="tracked"><span>追跡ありで発送</span></label>
         </fieldset>
-        <label class="field-label">ひとこと<textarea id="edit-note" maxlength="220" rows="3" placeholder="例　お声がけはDMへ。同メンバー同士の交換を優先します。"></textarea><span class="char-count" id="edit-note-count">0 / 220文字</span></label>
+        <label class="field-label">ひとこと<textarea id="edit-note" maxlength="220" rows="3" placeholder="例　同じメンバー同士の交換を優先します。"></textarea><span class="char-count" id="edit-note-count">0 / 220文字</span></label>
       </div>
     </details>
     <div class="trade-submit-bar" data-trade-step-panel="4">
@@ -713,50 +736,57 @@
 
     <section class="settings-group">
       <h2 class="st-sec">コレクション</h2>
-      <div class="st-rows"><a class="st-row st-tap" href="settings?uploads=1"><span class="st-row-label">画像の保存状況</span><i data-lucide="cloud-upload"></i></a></div>
-    </section>
-    <section class="settings-group">
-      <h2 class="st-sec">通知</h2>
-      <div class="st-rows">
-        <button class="st-row st-tap" id="st-push" type="button" aria-describedby="st-push-note">
-          <span class="st-row-label">メッセージの通知</span>
-          <span class="st-row-val" id="st-push-state">確認中…</span>
-          <i data-lucide="bell"></i>
-        </button>
-        <p class="st-note muted hidden" id="st-push-note"></p>
-      </div>
+      <div class="st-rows"><a class="st-row st-tap" href="settings?uploads=1">
+          <i data-photo-icon="cloud-upload" class="st-icon"></i>
+          <span class="st-row-label">画像の保存状況</span>
+          <i data-photo-icon="chevron-right"></i>
+        </a></div>
     </section>
 
     <section class="settings-group">
       <h2 class="st-sec">データ</h2>
       <div class="st-rows">
         <button class="st-row st-tap" id="st-drive" type="button">
+          <i data-photo-icon="folder-cloud" class="st-icon"></i>
           <span class="st-row-label">Google Drive</span>
           <span class="st-row-val" id="st-drive-state">確認中…</span>
-          <i data-lucide="chevron-right"></i>
+          <i data-photo-icon="chevron-right"></i>
         </button>
+        <button class="st-row st-tap" id="st-quality" type="button" aria-haspopup="dialog">
+          <i data-photo-icon="images" class="st-icon"></i>
+          <span class="st-row-label">写真の保存画質</span>
+          <span class="st-row-val" id="st-quality-value"></span>
+          <i data-photo-icon="chevron-right" class="st-chevron"></i>
+        </button>
+        <button type="button" class="btn block hidden" id="st-compact" aria-describedby="compact-progress">処理を停止</button>
+        <p id="compact-progress" class="muted hidden" role="status"></p>
         <button class="st-row st-tap hidden" id="st-backup" type="button" aria-describedby="st-backup-note">
+          <i data-photo-icon="cloud-upload" class="st-icon"></i>
           <span class="st-row-label">所持枚数のバックアップ</span>
           <span class="st-row-val" id="st-backup-state">未作成</span>
-          <i data-lucide="cloud-upload"></i>
+          <i data-photo-icon="chevron-right"></i>
         </button>
         <p class="st-note muted hidden" id="st-backup-note">Google Driveの「櫻フォト/所持枚数」に、所持枚数をCSVで自動保存します（最新10件）。タップするとすぐ保存します。</p>
         <button class="st-row st-tap st-danger hidden" id="st-drive-disconnect" type="button">
+          <i data-photo-icon="unlink" class="st-icon"></i>
           <span class="st-row-label">Google Driveとの接続を解除</span>
-          <i data-lucide="unlink"></i>
+          <i data-photo-icon="chevron-right"></i>
         </button>
         <button class="st-row st-tap" id="st-offline" type="button">
-          <span class="st-row-label">所持・欲しい写真を端末に保存</span>
+          <i data-photo-icon="smartphone" class="st-icon"></i>
+          <span class="st-row-label">端末にリストを保存</span>
           <span class="st-row-val" id="st-offline-state">未保存</span>
-          <i data-lucide="smartphone"></i>
+          <i data-photo-icon="chevron-right"></i>
         </button>
         <button class="st-row st-tap" id="st-export" type="button">
+          <i data-photo-icon="download" class="st-icon"></i>
           <span class="st-row-label">所持リストを書き出す（CSV）</span>
-          <i data-lucide="download"></i>
+          <i data-photo-icon="chevron-right"></i>
         </button>
         <button class="st-row st-tap" id="st-restore" type="button">
+          <i data-photo-icon="upload" class="st-icon"></i>
           <span class="st-row-label">CSVから所持リストを復元</span>
-          <i data-lucide="upload"></i>
+          <i data-photo-icon="chevron-right"></i>
         </button>
         <input id="st-restore-file" type="file" accept=".csv,text/csv" hidden>
       </div>
@@ -766,38 +796,57 @@
       <h2 class="st-sec">アプリ</h2>
       <div class="st-rows">
         <button class="st-row st-tap" id="st-about" type="button">
+          <i data-photo-icon="flower" class="st-icon"></i>
           <span class="st-row-label">櫻フォトについて</span>
-          <i data-lucide="chevron-right"></i>
+          <i data-photo-icon="chevron-right"></i>
         </button>
         <a class="st-row st-tap" href="../terms" target="_blank" rel="noopener">
+          <i data-photo-icon="file" class="st-icon"></i>
           <span class="st-row-label">利用規約</span>
-          <i data-lucide="chevron-right"></i>
+          <i data-photo-icon="chevron-right"></i>
         </a>
         <a class="st-row st-tap" href="../privacy" target="_blank" rel="noopener">
+          <i data-photo-icon="shield-check" class="st-icon"></i>
           <span class="st-row-label">プライバシーポリシー</span>
-          <i data-lucide="chevron-right"></i>
+          <i data-photo-icon="chevron-right"></i>
         </a>
         <a class="st-row st-tap" href="../contact/" target="_blank" rel="noopener">
+          <i data-photo-icon="mail" class="st-icon"></i>
           <span class="st-row-label">お問い合わせ</span>
-          <i data-lucide="chevron-right"></i>
+          <i data-photo-icon="chevron-right"></i>
         </a>
         <a class="st-row st-tap" href="../#tools" target="_blank" rel="noopener">
+          <i data-photo-icon="layout-grid" class="st-icon"></i>
           <span class="st-row-label">他のサイト</span>
-          <i data-lucide="chevron-right"></i>
+          <i data-photo-icon="chevron-right"></i>
         </a>
       </div>
     </section>
 
     <section class="settings-group">
+      <h2 class="st-sec">表示とトレード</h2>
+      <div class="st-rows">
+        <label class="st-row ax-toggle" for="st-trade-tab">
+          <i data-photo-icon="layout-grid" class="st-icon"></i>
+          <span class="st-row-label">下のタブにトレードを表示</span>
+          <input type="checkbox" id="st-trade-tab" role="switch" checked>
+        </label>
+        <a href="wishlist" class="st-row st-tap"><i data-photo-icon="heart" class="st-icon"></i><span class="st-row-label">欲しい写真</span><i data-photo-icon="chevron-right"></i></a>
+        <a href="trade" class="st-row st-tap"><i data-photo-icon="arrow-left-right" class="st-icon"></i><span class="st-row-label">トレードを開く</span><i data-photo-icon="chevron-right"></i></a>
+      </div>
+    </section>
+    <section class="settings-group">
       <h2 class="st-sec">ヘルプ</h2>
       <div class="st-rows">
         <button class="st-row st-tap" id="st-guide" type="button">
+          <i data-photo-icon="images" class="st-icon"></i>
           <span class="st-row-label">はじめての方へ（使い方ガイド）</span>
-          <i data-lucide="chevron-right"></i>
+          <i data-photo-icon="chevron-right"></i>
         </button>
         <button class="st-row st-tap" id="st-trade-guide" type="button" aria-haspopup="dialog">
+          <i data-photo-icon="arrow-left-right" class="st-icon"></i>
           <span class="st-row-label">トレードが初めての方へ</span>
-          <i data-lucide="chevron-right"></i>
+          <i data-photo-icon="chevron-right"></i>
         </button>
       </div>
     </section>
@@ -806,44 +855,31 @@
       <h2 class="st-sec">アカウント</h2>
       <div class="st-rows">
         <a class="st-row st-tap" href="access.php">
+          <i data-photo-icon="badge-check" class="st-icon"></i>
           <span class="st-row-label">利用状況・異議申し立て</span>
-          <i data-lucide="chevron-right"></i>
+          <i data-photo-icon="chevron-right"></i>
         </a>
         <button class="st-row st-tap st-danger" id="st-logout" type="button">
+          <i data-photo-icon="log-out" class="st-icon"></i>
           <span class="st-row-label">ログアウト</span>
-          <i data-lucide="log-out"></i>
         </button>
       </div>
     </section>
 
     <footer class="st-footer">
       <nav class="st-socials" aria-label="SNS">
-        <a href="https://x.com/hiromame_sakura" target="_blank" rel="noopener noreferrer" aria-label="X（新しいタブで開く）"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.47l8.6-9.835L0 1.154h7.594l5.243 6.932 6.064-6.933Zm-1.29 19.49h2.039L6.487 3.24H4.3l13.31 17.403Z"/></svg></a>
-        <a href="https://www.threads.com/@hiromame_sakura" target="_blank" rel="noopener noreferrer" aria-label="Threads（新しいタブで開く）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 7C18 1 6 0 4 8c-2 8 1 14 8 14 9 0 11-10 4-12-6-2-10 4-5 6 5 2 7-7 2-9-2-1-4 0-5 1"/></svg></a>
-        <a href="https://www.tiktok.com/@hiromame_sakura" target="_blank" rel="noopener noreferrer" aria-label="TikTok（新しいタブで開く）"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 2h3c.4 3 2 4 5 4v3c-2 0-4-.6-5-1.5V16a6 6 0 1 1-6-6v3a3 3 0 1 0 3 3V2Z"/></svg></a>
-        <a href="https://www.instagram.com/hiromame_sakura" target="_blank" rel="noopener noreferrer" aria-label="Instagram（新しいタブで開く）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/></svg></a>
-        <a href="https://github.com/hiromame-s46" target="_blank" rel="noopener noreferrer" aria-label="GitHub（新しいタブで開く）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-3.5c0-1 .3-1.7.8-2.2C6 15.9 2.5 14.6 2.5 9a5.3 5.3 0 0 1 1.6-3.9C3.8 4 3.8 2.8 4.3 1.6c1.5 0 3.1.8 4.1 1.6a14 14 0 0 1 7.2 0c1-.8 2.6-1.6 4.1-1.6.5 1.2.5 2.4.2 3.5A5.3 5.3 0 0 1 21.5 9c0 5.6-3.5 6.9-7.3 7.3.5.5.8 1.2.8 2.2V22M9 20c-5 1.3-4.8-2.8-7-3.2"/></svg></a>
+        <a href="https://x.com/hiromame_sakura" target="_blank" rel="noopener noreferrer" aria-label="X（新しいタブで開く）"><i data-photo-icon="social-x"></i></a>
+        <a href="https://www.threads.com/@hiromame_sakura" target="_blank" rel="noopener noreferrer" aria-label="Threads（新しいタブで開く）"><i data-photo-icon="social-threads"></i></a>
+        <a href="https://www.tiktok.com/@hiromame_sakura" target="_blank" rel="noopener noreferrer" aria-label="TikTok（新しいタブで開く）"><i data-photo-icon="social-tiktok"></i></a>
+        <a href="https://www.instagram.com/hiromame_sakura" target="_blank" rel="noopener noreferrer" aria-label="Instagram（新しいタブで開く）"><i data-photo-icon="social-instagram"></i></a>
+        <a href="https://github.com/hiromame-s46" target="_blank" rel="noopener noreferrer" aria-label="GitHub（新しいタブで開く）"><i data-photo-icon="social-github"></i></a>
       </nav>
       <small>&copy; ひろまめ。</small>
     </footer>
   </section>
 </main>
-<dialog id="st-trade-guide-dialog" class="surface-panel collection-restore-dialog trade-guide-dialog" aria-labelledby="st-trade-guide-title">
-  <button id="st-trade-guide-close" class="dialog-close-x" type="button" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-  <h2 id="st-trade-guide-title">トレードが初めての方へ</h2>
-  <p class="muted">基本の流れと安心のための確認</p>
-  <div class="trade-beginner-content">
-    <ol>
-      <li><strong>募集を探す・作る</strong><span>譲れる写真か欲しい写真のどちらか一方から始められます。</span></li>
-      <li><strong>希望の一致を確認して相談</strong><span>「相互マッチ」は双方の希望が合う候補です。枚数と状態はメッセージで確認しましょう。</span></li>
-      <li><strong>条件をそろえて交換</strong><span>手渡しは人目のある場所で。郵送は発送方法を相談し、追跡の記録を活用してください。</span></li>
-      <li><strong>交換後に評価とお礼</strong><span>完了したトレードを評価し、相手にありがとうメッセージを送れます。</span></li>
-    </ol>
-    <p>パスワードや認証コードは相手に伝えないでください。急な条件変更や不安を感じたときは、交換を止めて相談・通報できます。</p>
-  </div>
-</dialog>
 <dialog id="st-restore-dialog" autofocus class="surface-panel collection-restore-dialog" aria-labelledby="st-restore-title">
-  <button id="st-restore-close" class="dialog-close-x" type="button" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  <button id="st-restore-close" class="dialog-close-x" type="button" aria-label="閉じる"><i data-photo-icon="x"></i></button>
   <h2 id="st-restore-title">所持リストの復元</h2>
   <p class="muted">CSVに記録された枚数まで不足分を追加します。今ある枚数や画像はそのままです。</p>
   <p id="st-restore-summary" role="status" aria-live="polite"></p>
@@ -854,108 +890,248 @@
 </dialog>
 </template>
 
-<dialog id="photo-guide" aria-labelledby="guide-title">
-  <div class="guide-top"><span>櫻フォトの使い方</span><button class="btn ghost" type="button" id="guide-close">閉じる</button></div>
-  <progress id="guide-progress" aria-label="ガイドの進み具合"></progress>
+<dialog id="photo-guide" aria-labelledby="guide-title" aria-describedby="guide-copy">
   <div class="guide-body">
-    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
-      <defs>
-        <path id="guide-petal" d="M0 0C-12-4-12-18-4-23L0-19 4-23C12-18 12-4 0 0"/>
-        <g id="guide-bloom">
-          <use href="#guide-petal"/><use href="#guide-petal" transform="rotate(72)"/>
-          <use href="#guide-petal" transform="rotate(144)"/><use href="#guide-petal" transform="rotate(216)"/>
-          <use href="#guide-petal" transform="rotate(288)"/><circle r="4" fill="#ffcf76"/>
-        </g>
-        <g id="guide-print">
-          <rect x="-37" y="-49" width="74" height="98" rx="6" fill="white"/>
-          <rect x="-32" y="-44" width="64" height="75" rx="3" fill="currentColor"/>
-          <circle cy="-7" r="26" fill="white" opacity=".18"/>
-          <use href="#guide-bloom" y="-7" fill="white"/>
-          <path d="M-25 40h29m6 0h14" stroke="currentColor" stroke-linecap="round" stroke-width="3"/>
-        </g>
-        <path id="guide-star" d="M0-9Q1-1 8 0Q1 1 0 9Q-1 1-8 0Q-1-1 0-9" fill="currentColor"/>
-      </defs>
-    </svg>
-    <div class="guide-art" aria-hidden="true"></div>
-    <p class="guide-step"></p>
-    <h2 id="guide-title" tabindex="-1"></h2>
-    <p id="guide-copy"></p>
-    <p id="guide-tip"></p>
-    <a id="guide-privacy" href="../privacy" target="_blank" rel="noopener">プライバシーポリシーを読む ↗</a>
-  </div>
-  <p id="guide-swipe">← 左右にスワイプできます →</p>
-  <div class="guide-connect">
-    <button class="btn primary" id="guide-drive" type="button"><img src="assets/brand/google-drive.png" alt="" width="26" height="26">Google Driveに接続</button>
-  </div>
-  <div class="guide-nav">
-    <button class="btn" id="guide-prev" type="button">戻る</button>
-    <button class="btn primary" id="guide-next" type="button">次へ</button>
+    <div class="guide-brand" aria-hidden="true"><img src="assets/icons/sakura-photo.svg?v=1" width="28" height="28" alt="">櫻フォト</div>
+    <div class="guide-top">
+      <button type="button" id="guide-prev" aria-label="前に戻る"><i data-photo-icon="arrow-left"></i></button>
+      <progress id="guide-progress" aria-label="使い方の進み具合"></progress>
+      <button type="button" id="guide-close">スキップ</button>
+    </div>
+    <div class="guide-heading">
+      <h2 id="guide-title" tabindex="-1"></h2>
+      <span id="guide-number" aria-hidden="true"></span>
+      <p id="guide-copy"></p>
+    </div>
+    <div class="guide-stage" aria-hidden="true">
+      <div class="guide-decor"><i data-photo-icon="heart"></i><i data-photo-icon="flower"></i><i data-photo-icon="star"></i></div>
+      <div class="guide-character"><img src="assets/guide/sakura.webp?v=1" width="400" height="400" alt="" decoding="async"></div>
+      <span class="guide-speech"></span>
+    </div>
+    <div class="guide-info">
+      <div class="guide-paper">
+        <div class="guide-example" data-example="scan">
+          <div id="guide-camera-start">
+            <div class="guide-photo-steps"><span><i data-photo-icon="camera"></i>撮影</span><i data-photo-icon="chevron-right"></i><span><i data-photo-icon="scan"></i>メンバー判定</span><i data-photo-icon="chevron-right"></i><span><i data-photo-icon="images"></i>衣装・枚数</span></div>
+            <p class="guide-privacy-note">写真を選ぶと、判定用に縮小画像をHue Visionへ、名前の帯を文字認識サーバーへ送信します。ここでは所持情報だけを登録します。</p>
+            <input id="guide-camera" type="file" accept="image/*" capture="environment" hidden>
+            <input id="guide-gallery" type="file" accept="image/*" hidden>
+            <button type="button" id="guide-take" class="btn primary"><i data-photo-icon="camera"></i>生写真を撮る</button>
+            <div class="guide-alternatives"><button type="button" class="btn" id="guide-choose">写真を選ぶ</button><button type="button" class="btn" id="guide-sample">見本で練習</button></div>
+          </div>
+          <div id="guide-result" hidden>
+            <div class="guide-photo-row">
+              <div class="guide-thumb"><img id="guide-photo" alt="選んだ写真" hidden><i data-photo-icon="flower"></i></div>
+              <div><strong id="guide-read-title"></strong><p id="guide-read-status" role="status"></p></div>
+            </div>
+            <button type="button" id="guide-manual" class="btn" hidden>判定を待たずに選ぶ</button>
+            <div id="guide-form" hidden>
+              <label>メンバー<select id="guide-member"></select></label>
+              <label>衣装<select id="guide-kind"></select></label>
+              <div class="guide-pose-row" id="guide-pose" role="group" aria-label="ポーズ"></div>
+              <div class="guide-qty"><strong>枚数</strong>
+                <button type="button" id="guide-minus" aria-label="1枚減らす"><i data-photo-icon="minus"></i></button>
+                <button type="button" id="guide-amount" aria-haspopup="dialog"></button>
+                <button type="button" id="guide-plus" aria-label="1枚増やす"><i data-photo-icon="plus"></i></button>
+              </div>
+              <button type="button" id="guide-submit" class="btn primary" disabled></button>
+            </div>
+            <p class="error" role="alert" id="guide-error"></p>
+            <button type="button" id="guide-retry" class="btn ghost">写真を選び直す</button>
+          </div>
+        </div>
+        <div class="guide-example" data-example="collection">
+          <div class="guide-row"><i data-photo-icon="images"></i><div><strong>衣装ごとに、あと何枚？</strong><p>一覧でそろったポーズとダブりを見比べられます。</p></div></div>
+          <div class="guide-poses"><span>ヨリ<b>1</b></span><span>チュウ<b>2</b></span><span>座り<b>1</b></span><span>ヒキ<i data-photo-icon="heart"></i></span></div>
+        </div>
+        <div class="guide-example" data-example="trade">
+          <div class="guide-trade"><span>譲　ヨリ 1枚</span><i data-photo-icon="arrow-left-right"></i><span>求　ヒキ ●</span></div>
+          <div class="guide-row"><i data-photo-icon="message-circle"></i><div><strong>募集ごとの公開コメント</strong><p>返信も募集を見られる全員に公開されます。住所や電話番号は書かないでください。</p></div></div>
+        </div>
+        <div class="guide-example" data-example="offer">
+          <div class="guide-row"><i data-photo-icon="list-plus"></i><div><strong>譲るリスト</strong><p>所持一覧で写真を開き、手元に残す枚数を確かめて追加します。</p></div></div>
+          <div class="guide-row"><i data-photo-icon="heart"></i><div><strong>求めるリスト</strong><p>欲しい写真や、コンプに足りないポーズから選びます。優先する写真には星を付けられます。</p></div></div>
+        </div>
+        <div class="guide-example" data-example="talk">
+          <div class="guide-row"><i data-photo-icon="eye"></i><div><strong>募集の公開範囲を確認</strong><p>「公開」では募集の詳細にコメントが並びます。リンク限定の募集ではコメントは使えません。</p></div></div>
+          <div class="guide-chat-sample"><b>参加者</b> ヨリとヒキの交換はできますか？<span><b>募集主</b> はい、1枚ずつお願いします。</span></div>
+        </div>
+        <div class="guide-example" data-example="plan">
+          <div class="guide-row"><i data-photo-icon="calendar-clock"></i><div><strong>渡す写真と受け取る写真を選ぶ</strong><p>求めるリストにない写真はカタログから追加。相手や日時もメモできます。</p></div></div>
+          <div class="guide-row"><i data-photo-icon="eye-off"></i><div><strong>この予定を募集に反映</strong><p>予定分を差し引き、残りがゼロなら非表示に。予定を取り消せば表示が戻ります。</p></div></div>
+        </div>
+        <div class="guide-example" data-example="handoff">
+          <div class="guide-row"><i data-photo-icon="qr-code"></i><div><strong>会場ではQRコードで</strong><p>交換内容をふたりで確認し、実際の受け渡しが済んでから完了します。</p></div></div>
+          <div class="guide-row"><i data-photo-icon="mail"></i><div><strong>郵送なら発送と到着を記録</strong><p>交換予定で「発送済み」「到着」を押すと、対応する写真が所持に反映されます。</p></div></div>
+        </div>
+        <div class="guide-example" data-example="drive">
+          <div class="guide-row"><i data-photo-icon="cloud-upload"></i><div><strong id="guide-drive-title"></strong><p>枚数だけなら接続は不要です。あとから「設定」でも接続できます。</p></div></div>
+          <button id="guide-drive" type="button"><i data-photo-icon="folder-cloud"></i>Google Driveに接続</button>
+        </div>
+        <div class="guide-example" data-example="ios">
+          <div class="guide-row"><i data-photo-icon="smartphone"></i><div><strong>ホーム画面に追加</strong><p>Safariの共有ボタンを押し、「ホーム画面に追加」を選びます。</p></div></div>
+        </div>
+        <p id="guide-tip"></p>
+        <a id="guide-privacy" href="../privacy" target="_blank" rel="noopener">プライバシーポリシー<i data-photo-icon="arrow-up-right"></i></a>
+      </div>
+      <button id="guide-next" type="button"></button>
+      <button id="guide-skip" type="button">スキップ</button>
+    </div>
   </div>
 </dialog>
 
 <template id="page-welcome">
-<main>
+<main class="lp-main">
 <!-- LP（初回・未ログイン時にまず表示する説明ページ） -->
   <section id="view-lp" class="view">
-    <div class="lp">
+    <div class="lp" id="lp-start">
       <header class="lp-topbar">
-        <span class="lp-brand"><img class="brand-icon" src="assets/brand/sakuraphoto-icon-90.png" width="30" height="30" alt="" decoding="async">櫻フォト</span>
+        <a href="#lp-start" class="lp-brand" aria-label="櫻フォト トップへ"><img class="brand-icon" src="assets/icons/sakura-photo.svg?v=1" width="31" height="31" alt="">櫻フォト</a>
+        <nav aria-label="櫻フォトの紹介"><a href="#lp-tour">使い方</a><a href="#lp-exchange">トレード</a><a href="#lp-faq">よくある質問</a></nav>
         <button type="button" class="lp-top-link" id="lp-top-login">ログイン</button>
-        <button type="button" class="btn primary lp-top-btn hidden" id="lp-top-open">アプリを開く<i data-lucide="arrow-right"></i></button>
+        <button type="button" class="btn primary lp-top-btn hidden" id="lp-top-open">アプリを開く<i data-photo-icon="arrow-right"></i></button>
       </header>
-
-      <div class="intro-hero">
-        <img class="intro-hero-icon" src="assets/brand/sakuraphoto-icon-90.png" width="72" height="72" alt="" decoding="async">
-        <h1><span class="phrase">櫻坂46の生写真を、</span><span class="phrase">まとめて管理。</span></h1>
-        <p>撮って登録、一覧で確認、足りない写真は交換で。</p>
-        <p id="lp-invite" class="hidden">現在は招待制です。ログイン後に招待コードを入力してください。</p>
-        <p class="hand-note intro-hand-note">アカウントは無料で作れます<svg aria-hidden="true" viewBox="0 0 32 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4c9 0 17 5 20 17"/><path d="m17 17 6 5 3-7"/></svg></p>
-        <div class="frame-panel intro-frame">
-          <div class="frame-head"><span>Buddies Account でログイン</span></div>
-          <div class="frame-inner intro-actions">
-            <button type="button" class="btn primary" id="lp-login"><i data-lucide="log-in"></i>ログイン</button>
-            <button type="button" class="btn primary hidden" id="lp-back">アプリに戻る</button>
+      <section class="lp-hero" aria-labelledby="lp-title">
+        <div class="lp-lead">
+          <p class="lp-kicker"><i data-photo-icon="flower"></i>櫻坂46の生写真管理アプリ</p>
+          <h1 id="lp-title">あの一枚、<br><em>持ってたっけ？</em></h1>
+          <p>生写真を撮って、メンバーと衣装を確認。<br>ダブりも、あと一枚もすぐわかります。</p>
+          <p id="lp-invite" class="hidden">現在は招待制です。ログイン後に招待コードを入力してください。</p>
+          <div class="lp-actions">
+            <button type="button" class="btn primary" id="lp-login">ログインして始める<i data-photo-icon="arrow-right"></i></button>
+            <button type="button" class="btn primary hidden" id="lp-back">アプリに戻る<i data-photo-icon="arrow-right"></i></button>
             <a class="btn" id="lp-register" href="../account/?register=1&amp;from=photos">アカウントを作成</a>
           </div>
+          <a class="lp-explore" href="#lp-tour">見本で使い方を試す<i data-photo-icon="chevron-down"></i></a>
         </div>
-      </div>
+        <div class="lp-art" aria-hidden="true">
+          <svg width="0" height="0" class="lp-art-symbols">
+            <symbol id="lp-dress" viewBox="0 0 116 136">
+              <g stroke="#856592" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M44 16Q58 9 72 16L92 28Q104 42 99 52L83 60L78 79Q83 87 91 114Q57 129 24 114Q29 92 38 79L33 60L17 52Q13 42 24 28Z" fill="#fdfaff"/>
+                <path d="M38 75L78 75Q89 91 96 117Q59 136 20 117Q28 90 38 75Z" fill="#b7abeb"/>
+                <path d="M40 87L33 118M50 88L48 123M65 88L68 123M75 87L84 118M23 110Q58 127 93 110" fill="none" opacity=".67"/>
+                <path d="M43 15L58 34L73 15L85 22L75 45L58 39L41 45L31 22Z" fill="#e5dfff"/>
+                <path d="M39 37Q31 31 33 57L51 51L47 68L58 63L69 68L65 51L83 57Q85 31 77 37L58 44Z" fill="#f6aacc"/>
+                <rect x="52" y="40" height="12" width="12" rx="5" fill="#ffdae4"/>
+                <rect x="36" y="72" height="10" width="44" rx="4" fill="#e4dcfa"/>
+              </g>
+            </symbol>
+            <symbol id="lp-coat" viewBox="0 0 116 136">
+              <g stroke="#497971" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M32 26Q19 24 15 42L3 96Q1 104 23 108L37 71M84 26Q98 24 102 42L113 96Q115 104 93 108L79 71" fill="#fffdf4"/>
+                <path d="M36 23L47 16L69 16L88 26L94 108Q91 118 58 118Q25 118 22 108L28 26Z" fill="#9addce"/>
+                <path d="M46 14Q58 23 70 14L76 23Q58 41 40 23ZM25 104Q58 113 91 104L92 116Q58 125 24 116ZM4 94L24 99L22 111L2 106ZM112 94L92 99L94 111L114 106Z" fill="#e1f8ec"/>
+                <path d="M58 33V119M37 75L29 91M79 75L87 91" fill="none"/>
+                <path d="M69 46Q75 42 77 48Q82 42 86 46Q93 51 77 62Q62 51 69 46Z" fill="#fff7cb"/>
+                <path d="M62 46v.2M62 61v.2M62 76v.2M62 91v.2" stroke-width="4"/>
+              </g>
+            </symbol>
+          </svg>
+          <span class="lp-print lp-print-a"><svg viewBox="0 0 116 136"><use href="#lp-dress"/></svg><b>春の制服</b></span>
+          <span class="lp-print lp-print-b"><svg viewBox="0 0 116 136"><use href="#lp-coat"/></svg><b>スタジャンコーデ</b></span>
+          <img class="lp-mascot" src="assets/guide/sakura.webp?v=1" width="480" height="480" alt="" fetchpriority="high">
+          <i data-photo-icon="flower"></i><i data-photo-icon="heart"></i><i data-photo-icon="star"></i>
+        </div>
+      </section>
+
+      <section class="lp-tour" id="lp-tour" aria-labelledby="lp-tour-title">
+        <div class="lp-explain">
+          <p class="lp-kicker"><i data-photo-icon="play"></i>見本でお試し</p>
+          <h2 id="lp-tour-title">撮影からコンプまで。</h2>
+          <p>3つの画面を切り替えて、生写真を集める流れを試せます。ここでの操作は保存されません。</p>
+          <div class="lp-demo-tabs" role="group" aria-label="体験する機能">
+            <button type="button" aria-pressed="true" data-preview="scan" aria-controls="lp-scan"><i data-photo-icon="camera"></i>撮って登録</button>
+            <button type="button" aria-pressed="false" data-preview="list" aria-controls="lp-list"><i data-photo-icon="images"></i>一覧で確認</button>
+            <button type="button" aria-pressed="false" data-preview="plan" aria-controls="lp-plan"><i data-photo-icon="arrow-left-right"></i>交換を予定</button>
+          </div>
+        </div>
+        <div class="lp-demo">
+          <div class="lp-sample" id="lp-scan">
+            <div class="lp-mock-head"><strong>生写真を登録</strong><i data-photo-icon="scan"></i></div>
+            <div class="lp-sample-shot">
+              <span class="lp-print"><svg viewBox="0 0 116 136" aria-hidden="true"><use href="#lp-dress"/></svg><b>春の制服</b></span>
+              <div><b>名前の帯まで入れて<br>真上から撮影</b><p>メンバーの候補が出たら、衣装や枚数を確認します。</p></div>
+            </div>
+            <div class="lp-sample-scan" hidden><b>判定例　さくら</b><span>春の制服　・　ヒキ　1枚</span></div>
+            <button type="button" class="btn primary block" id="lp-shutter"><i data-photo-icon="camera"></i>見本を撮る</button>
+          </div>
+          <div class="lp-sample" id="lp-list" hidden>
+            <div class="lp-mock-head"><strong>コレクション</strong><i data-photo-icon="heart"></i></div>
+            <div class="lp-example-summary"><strong>さくら</strong>　春の制服<span id="lp-collected">3 / 4 ポーズ</span></div>
+            <div class="guide-poses"><span>ヨリ<b>1</b></span><span>チュウ<b>2</b></span><span>座り<b>1</b></span><span>ヒキ<b id="lp-last-pose">0</b></span></div>
+            <p id="lp-collection-note">ヒキがそろえばコンプ。チュウは1枚譲れます。</p>
+            <button type="button" class="btn primary block" id="lp-complete">ヒキを1枚登録する</button>
+          </div>
+          <div class="lp-sample" id="lp-plan" hidden>
+            <div class="lp-mock-head"><strong>交換予定</strong><i data-photo-icon="calendar-clock"></i></div>
+            <div class="guide-trade"><span>譲　チュウ 1枚</span><i data-photo-icon="arrow-left-right"></i><span>求　ヒキ ●</span></div>
+            <p>公演で交換が決まったら、予定を登録。予定ごとに募集を変えられます。</p>
+            <label class="check-control plan-reflect">この予定を募集に反映<input id="lp-reflect" type="checkbox" role="switch" checked></label>
+            <p id="lp-visibility" role="status">両方とも募集から非表示になります。</p>
+          </div>
+          <span id="lp-demo-note" class="screen-reader-only" role="status"></span>
+        </div>
+      </section>
+
+
+      <section class="lp-exchange" id="lp-exchange" aria-labelledby="lp-exchange-title">
+        <div class="lp-explain">
+          <p class="lp-kicker"><i data-photo-icon="arrow-left-right"></i>トレード</p>
+          <h2 id="lp-exchange-title">募集も、約束も、<br>写真と一緒に。</h2>
+          <p>ダブりを譲るリストに、コンプに足りないポーズを求めるリストに。募集は画像にして持ち出すこともできます。</p>
+        </div>
+        <ol class="lp-flow">
+          <li><i data-photo-icon="search"></i><div><h3>交換できそうな人を探す</h3><p>手渡しや郵送で絞り込み、お互いの譲る写真と求める写真が合うか確認できます。</p></div></li>
+          <li><i data-photo-icon="message-circle"></i><div><h3>公開コメントで相談する</h3><p>募集の詳細から、特定のコメントに返信できます。個人情報は書き込まないでください。</p></div></li>
+          <li><i data-photo-icon="qr-code"></i><div><h3>受け渡しが済んだら記録</h3><p>会場ではQRコードで交換内容を確認。郵送なら発送や到着を記録して、所持枚数に反映できます。</p></div></li>
+        </ol>
+      </section>
 
       <section class="lp-preview hidden" id="lp-preview" aria-labelledby="lp-preview-title">
         <div class="lp-section-head"><h2 id="lp-preview-title">いま募集中のトレード</h2><span class="muted" id="lp-preview-count"></span></div>
         <div class="lp-preview-card">
           <ul class="lp-preview-list" id="lp-preview-list"></ul>
           <div class="lp-preview-cta">
-            <p>無料のアカウントで、全件の募集と連絡先を見られます。</p>
+            <p>ログインすると、募集の詳細と交換条件を確認できます。</p>
             <a class="btn primary" href="../account/?register=1&amp;from=photos">アカウントを作成して全件を見る</a>
           </div>
         </div>
       </section>
 
-      <h2 class="lp-features-title">櫻フォトでできること</h2>
-      <ul class="intro-features" aria-label="櫻フォトでできること">
-        <li><span class="intro-icon"><i data-lucide="image-plus" aria-hidden="true"></i></span><div><h2>写真を登録</h2><p>撮影した画像やカタログから、まとめて追加</p></div></li>
-        <li><span class="intro-icon"><i data-lucide="layout-grid" aria-hidden="true"></i></span><div><h2>コレクションを確認</h2><p>揃ったセットやダブりがひと目でわかる</p></div></li>
-        <li><span class="intro-icon"><i data-lucide="arrow-left-right" aria-hidden="true"></i></span><div><h2>交換相手を探す</h2><p>郵送や公演日の手渡しで、QRコードで交換</p></div></li>
-      </ul>
-      <details class="disclosure">
-        <summary>画像の保存と読み取り</summary>
-        <div class="disclosure-content">
-          <p>画像は、自分のGoogle Driveに保存します。画像なしで登録する場合は、カタログから追加してください。写真の文字を読み取るときは、画像を暗号化してサーバーに送ります。</p>
+      <section class="lp-faq" id="lp-faq" aria-labelledby="lp-faq-title">
+        <div class="lp-explain"><p class="lp-kicker"><i data-photo-icon="shield-check"></i>はじめる前に</p><h2 id="lp-faq-title">よくある質問</h2></div>
+        <div class="lp-answers">
+          <details><summary>写真を撮らずに登録できますか？</summary><p>はい。「追加」でカタログからメンバーと衣装を選び、ポーズごとの枚数を入れます。自動判定の結果も登録前に直せます。</p></details>
+          <details><summary>画像はどこに保存されますか？</summary><p>画像を保存する場合は、ご自身のGoogle Driveを接続してください。自動判定では縮小した画像をHue Visionへ、名前の帯を文字認識サーバーへ送信します。画像を送らずに枚数だけ登録する場合は、カタログをご利用ください。</p></details>
+          <details><summary>所持写真や欲しい写真は公開されますか？</summary><p>コレクションと欲しい写真は自分専用です。募集に載せる内容や画像は、公開前に選べます。公開コメントとその返信は、募集を見られる人全員に表示されます。</p></details>
+          <details><summary>整理だけに使えますか？</summary><p>はい。設定で下のタブから「トレード」を隠せます。すでに出した募集は、タブを隠しても公開状態が変わりません。必要に応じて先に一時停止してください。</p></details>
+          <details><summary>会場で電波が弱いときは？</summary><p>設定の「端末にリストを保存」から、所持写真と欲しい写真の情報を24時間保存できます。最新の募集の確認や交換には通信が必要です。</p></details>
         </div>
-      </details>
+      </section>
+      <section class="lp-end" aria-labelledby="lp-end-title">
+        <img src="assets/guide/sakura.webp?v=1" alt="" width="128" height="128" loading="lazy">
+        <h2 id="lp-end-title">まずは、手元の一枚から。</h2>
+        <button class="btn primary" type="button" id="lp-go">櫻フォトをはじめる<i data-photo-icon="arrow-right"></i></button>
+      </section>
+      <footer class="lp-foot">
+        <a class="lp-brand" href="#lp-start"><img src="assets/icons/sakura-photo.svg?v=1" width="25" height="25" alt="">櫻フォト</a>
+        <a href="../privacy" target="_blank" rel="noopener">プライバシーポリシー<i data-photo-icon="arrow-up-right"></i></a>
+        <p>櫻フォトはファンによる非公式のアプリです。</p>
+      </footer>
     </div>
   </section>
 </main>
 <!-- ログインモーダル（Buddies Account 共通ログイン。パスキー/2段階認証は account/login-bridge.js が担う） -->
 <dialog id="login-modal" class="login-dialog" aria-label="ログイン">
   <div class="modal-body">
-    <button type="button" class="modal-close" id="login-close" aria-label="閉じる"><i data-lucide="x"></i></button>
+    <button type="button" class="modal-close" id="login-close" aria-label="閉じる"><i data-photo-icon="x"></i></button>
     <h1 class="login-title">櫻フォト</h1>
-    <p class="muted">Buddies Account でログインしてください。</p>
+    <p class="muted" id="login-caption">Buddies Account でログインしてください。</p>
     <form id="login-form" data-account-login-panel>
       <label>ユーザー名<input id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next" required></label>
       <label>パスワード<input id="login-pass" type="password" autocomplete="current-password" enterkeyhint="go" required></label>
-      <button class="btn primary block" type="submit" id="login-submit"><i data-lucide="log-in"></i>ログイン</button>
+      <button class="btn primary block" type="submit" id="login-submit"><i data-photo-icon="log-in"></i>ログイン</button>
       <p class="error" id="login-error" role="alert"></p>
       <p class="muted" id="login-hint"></p>
     </form>
@@ -972,14 +1148,14 @@
   <div class="ax-sheet-handle" aria-hidden="true"></div>
   <div class="tenkey-head">
     <strong id="tenkey-title">枚数を入力</strong>
-    <button class="dialog-close-x" id="tenkey-close" type="button" aria-label="閉じる"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <button class="dialog-close-x" id="tenkey-close" type="button" aria-label="閉じる"><i data-photo-icon="x"></i></button>
   </div>
   <div class="tenkey-display" id="tenkey-display" role="status" aria-live="polite" aria-atomic="true" aria-label="入力中 1枚">1</div>
   <div class="tenkey-grid" role="group" aria-label="テンキー">
     <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
     <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
     <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
-    <button type="button" data-k="bs" aria-label="1文字消す"><span aria-hidden="true">⌫</span></button><button type="button" data-k="0">0</button><button type="button" data-k="ok" class="ok">決定</button>
+    <button type="button" data-k="bs" aria-label="1文字消す"><span aria-hidden="true"><i data-photo-icon="backspace"></i></span></button><button type="button" data-k="0">0</button><button type="button" data-k="ok" class="ok">決定</button>
   </div>
 </dialog>
 <div id="toast" class="toast hidden" role="status"></div>
@@ -995,11 +1171,12 @@
     status.replaceChildren('櫻フォトを読み込めませんでした。', retry);
   }, true);
 </script>
-<script src="assets/core.js?v=20261218-4" defer></script>
+<script src="assets/photo-icons.js?v=20261229-1" defer></script>
+<script src="assets/core.js?v=20261229-4" defer></script>
 <script src="assets/continuity.js?v=20261221-1" defer></script>
-<script src="assets/drive.js?v=20261218-2" defer></script>
-<script src="assets/lucide-subset.js?v=20261218-1" defer></script>
-<script src="assets/uploads.js?v=20261218-3" defer></script>
-<script src="assets/app.js?v=20261218-9" defer></script>
+<script src="assets/drive.js?v=20261228-1" defer></script>
+<script src="assets/uploads.js?v=20261228-1" defer></script>
+<script src="assets/guide.js?v=20261229-1" defer></script>
+<script src="assets/app.js?v=20261229-7" defer></script>
 </body>
 </html>

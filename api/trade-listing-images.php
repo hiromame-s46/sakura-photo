@@ -119,6 +119,14 @@ function download_listing_image(PDO $pdo, string $today): never {
     if (!$owner && !trade_image_signature_valid($token)) {
         json_out(['error' => 'forbidden'], 403);
     }
+    if (!$owner) {
+        require_once __DIR__ . '/trade-plans.php';
+        $ownerId = (int)$row['user_id'];
+        $visible = listing_with_plans($listing, plans_commitments_map($pdo, [$ownerId])[$ownerId] ?? []);
+        if (!in_array($id, array_map('intval', array_column($visible['give'], 'catalog_id')), true)) {
+            json_out(['error' => 'not_found'], 404);
+        }
+    }
     $image = $pdo->prepare('SELECT webp FROM trade_listing_images WHERE listing_token = ? AND catalog_id = ?');
     $image->execute([$token, $id]);
     $stored = $image->fetchColumn();

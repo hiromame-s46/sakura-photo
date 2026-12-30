@@ -5,22 +5,19 @@ const appRoutes = {
   wishlist: { title: '欲しい写真', mount: 'mountWishlist' },
   add: { title: '追加', mount: 'mountAdd' },
   trade: { title: 'トレード', mount: 'mountTrade' },
-  // メッセージはトレード画面の仕組み（暗号化・交換予定）をそのまま使い、一覧の部分だけを隠して出す
-  messages: { title: 'メッセージ', mount: 'mountTrade', template: 'trade' },
   settings: { title: '設定', mount: 'mountSettings' },
 };
 /* ルート別遅延読み込み: 画面ごとの JS は遷移時に読む。版数はここが正で、
    offline-worker.js の routeWarmAssets（軽い画面だけ）とそろえること。 */
-const photoScanScript = 'assets/photo-scan.js?v=20261217-2';
+const photoScanScript = 'assets/photo-scan.js?v=20261229-4';
 const routeScripts = {
-  home: ['assets/home.js?v=20261218-6'],
-  wishlist: ['assets/wishlist.js?v=20261218-1'],
-  add: [photoScanScript, 'assets/trade-import.js?v=20261216-9', 'assets/add.js?v=20261218-2'],
+  home: ['assets/home.js?v=20261229-4'],
+  wishlist: ['assets/wishlist.js?v=20261229-1'],
+  add: [photoScanScript, 'assets/trade-import.js?v=20261229-4', 'assets/add.js?v=20261229-1'],
   // QR の読み取り部品（jsQR、約250KB）は、カメラで読み取るときだけ ensureJsQr() で読む
-  trade: ['assets/trade-import.js?v=20261216-9', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/chat-crypto.js?v=20261214-14', 'assets/trade.js?v=20261218-8'],
-  settings: ['assets/settings.js?v=20261218-1'],
+  trade: ['assets/trade-import.js?v=20261229-4', 'assets/vendor/qrcodejs/qrcode.min.js?v=20261210-1', 'assets/trade-export.js?v=20261229-4', 'assets/trade.js?v=20261229-7'],
+  settings: ['assets/settings.js?v=20261229-7'],
 };
-routeScripts.messages = routeScripts.trade;
 const appOutlet = $('#app-view');
 const appHeader = $('.app-header');
 const appNav = $('.bottom-tabbar');
@@ -55,6 +52,7 @@ navPrimary.addEventListener('click', () => currentActions?.primary());
 
 function photoRoute(url) {
   const path = url.pathname.slice(appBase.pathname.length).replace(/\.html$/, '');
+  if (url.origin === appBase.origin && url.pathname.startsWith(appBase.pathname) && path === 'messages') return 'trade';
   return url.origin === appBase.origin && url.pathname.startsWith(appBase.pathname) && Object.hasOwn(appRoutes, path)
     ? path : null;
 }
@@ -72,7 +70,7 @@ function photoEntryHref(destination) {
 }
 
 function refreshPhotoIcons() {
-  if (window.lucide) lucide.createIcons();
+  photoIcons.refresh();
 }
 
 const loadedPhotoScripts = new Map();
@@ -192,7 +190,6 @@ function updateAppAccount(id) {
     driveConnected = false;
     driveOwner = undefined;
     driveAccount = null;
-    chatKeyCache = null;
   }
   appAccount = id;
 }
@@ -221,174 +218,6 @@ function createAppView(name, url, key) {
   return view;
 }
 
-function guideSeenKey() { return 'pv_guide_seen_' + state.user.id; }
-
-// Decorative scenes share the print and flower symbols defined in the guide.
-function guideScene(scene) {
-  const print = (x, angle, color, motion) =>
-    `<g transform="translate(${x} 76) rotate(${angle})"><g class="guide-print ${motion}" color="${color}"><use href="#guide-print"/></g></g>`;
-  const pink = '#ed83ac', mint = '#62bcb6', violet = '#ab95df';
-  const badge = '<g class="guide-badge"><circle r="18" fill="#d4477d" stroke="white" stroke-width="3"/><path d="M-7 0l5 5 9-10" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>';
-  const art = {
-    collection: print(108,-16,mint,'fan-left') + print(212,16,violet,'fan-right') + print(160,0,pink,'rise'),
-    scan: print(160,0,mint,'rise') + `
-      <g fill="none" stroke="#975889" stroke-linecap="round" stroke-width="3">
-        <path d="M111 32V18h14m70 0h14v14m0 86v14h-14m-70 0h-14v-14"/>
-        <path class="guide-scan" d="M105 75h110" stroke="#d4477d"/>
-      </g><g transform="translate(207 113)">${badge}</g>`,
-    sharing: print(95,-8,pink,'rise') + print(226,8,pink,'rise') + `
-      <path d="M144 75h32m-8-8 8 8-8 8" stroke="#d4477d" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <g class="guide-transfer" color="${pink}"><use href="#guide-print" transform="scale(.46)"/></g>
-      <g transform="translate(253 110)">${badge}</g>`,
-    privacy: `<g class="guide-print rise">
-      <path d="M160 18q24 15 47 17v34q0 39-47 61-47-22-47-61V35q23-2 47-17Z" fill="white"/>
-      <path d="M160 27q20 12 39 15v27q0 33-39 52-39-19-39-52V42q19-3 39-15Z" fill="#8874ca"/>
-      <path d="M147 68V56a13 13 0 0 1 26 0v12" stroke="white" stroke-width="6" fill="none"/>
-      <rect x="138" y="63" width="44" height="33" rx="8" fill="white"/>
-      <circle cx="160" cy="78" r="5" fill="#8874ca"/></g><g transform="translate(201 102)">${badge}</g>`,
-    drive: print(122,-12,pink,'fan-left') + `<g class="guide-print rise">
-      <rect x="153" y="36" width="86" height="86" rx="23" fill="white"/>
-      <image href="assets/brand/google-drive.png" x="170" y="53" width="52" height="52"/></g>`,
-    trade: print(86,-8,pink,'fan-right') + print(234,8,mint,'fan-left') + `
-      <g class="guide-arrows" stroke="#d4477d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
-      <path d="M141 65h38l-9-9m9 29h-38l9 9"/></g>`,
-    safety: `<g class="guide-print rise"><path d="M105 30h110q15 0 15 15v44q0 15-15 15h-72l-24 18v-18h-14q-15 0-15-15V45q0-15 15-15" fill="white"/>
-      <g fill="#df6696"><circle cx="135" cy="67" r="6"/><circle cx="160" cy="67" r="6"/><circle cx="185" cy="67" r="6"/></g></g><g transform="translate(222 98)">${badge}</g>`,
-    ios: `<g class="guide-print rise"><rect x="122" y="10" width="76" height="130" rx="17" fill="#453955"/>
-      <rect x="126" y="14" width="68" height="122" rx="14" fill="#fff6f9"/>
-      <path d="M150 21h20m-20 108h20" stroke="#453955" stroke-width="4" stroke-linecap="round"/>
-      <image href="assets/brand/sakuraphoto-icon-90.png" x="138" y="51" width="44" height="44"/></g><g transform="translate(200 95)">${badge}</g>`,
-  };
-  return `<svg viewBox="0 0 320 150" aria-hidden="true">
-    <g class="guide-glints"><use href="#guide-star" x="53" y="39"/><use href="#guide-star" x="269" y="99"/>
-    <use href="#guide-bloom" transform="translate(257 30) scale(.42)" fill="#ed94b6"/>
-    <use href="#guide-bloom" transform="translate(61 119) scale(.3)" fill="#ab95df"/></g>
-    ${art[scene]}</svg>`;
-}
-
-function openPhotoGuide() {
-  const dialog = $('#photo-guide');
-  if (dialog.open || !state.user) return;
-  const ios = /iP(hone|ad|od)/.test(navigator.userAgent)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const steps = [
-    ['collection', '櫻フォトへようこそ', '生写真をまとめて管理',
-      '持っている生写真を登録すると、「一覧」で揃ったセットやダブりがわかります。',
-      '「トレード」で、ダブりと欲しい写真を交換できます。'],
-    ['scan', '写真の追加', '撮って、枚数を入力',
-      '「追加」で生写真を撮ると、名前や衣装を読み取ります。結果を確認して、ポーズごとに枚数を入力します。',
-      '撮影なしでも大丈夫。「カタログから選ぶ」で枚数だけ登録できます。'],
-    ['trade', 'トレード', '交換相手を探そう',
-      '譲る写真と欲しい写真を選んで募集します。3枚あるなら、1枚残して2枚だけ譲れます。',
-      '相手と「メッセージ」で相談し、会場ではQRコードで交換。最後にお互いの写真と枚数を確認します。'],
-    ['drive', '画像の保存', '画像も一緒に残そう',
-      'Google Driveに接続すると、撮った画像を自分のDriveに保存できます。',
-      '枚数だけなら接続は不要です。あとから「設定」でも接続できます。'],
-    ['sharing', '画像の共有', '共有するとどうなる？',
-      '「画像を掲載」を押すと、あなたのDriveから譲る写真を募集に表示します。募集を開いた人はその画像を見られます。',
-      'QR交換後、相手は「受け取った画像を保存」で自分のDriveにコピーできます。元の画像はあなたのDriveに残ります。'],
-    ['privacy', 'プライバシー', '画像の保存と読み取り',
-      '枚数は櫻フォトに、画像は自分のDriveに保存します。募集に載せても、櫻フォトに画像は残りません。',
-      '画像を暗号化してサーバーに送り、そこで元に戻して文字を読み取ります。'],
-    ['safety', '安全な交換', '安心して交換するために',
-      '募集に住所や電話番号は書かず、誰に見えるか確認しましょう。手渡しは人目のある場所で。',
-      '不安なときはやり取りをやめましょう。チャット右上の「⋯」から通報やブロックができます。'],
-  ];
-  if (ios) steps.push(['ios', 'iPhone・iPad', installed ? 'ホーム画面に追加済みです' : 'ホーム画面に追加しよう',
-    installed ? '次回もホーム画面のアイコンから開けます。'
-      : 'アプリのように開けるので、ホーム画面への追加（PWA）がおすすめです。',
-    installed ? '通知は「設定」→「メッセージの通知」でオンにできます。'
-      : 'Safariで「共有」→「ホーム画面に追加」を選びます。「ウェブアプリとして開く」があればオンにして「追加」をタップ。']);
-  const prev = $('#guide-prev');
-  const next = $('#guide-next');
-  const drive = $('#guide-drive');
-  const body = $('.guide-body');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let index = 0;
-  function draw(direction = 0) {
-    const [scene, label, title, copy, tip] = steps[index];
-    const connected = scene === 'drive' && hasPhotoDrive();
-    $('#guide-progress').max = steps.length;
-    $('#guide-progress').value = index + 1;
-    $('.guide-step').textContent = (index + 1) + ' / ' + steps.length + '　' + label;
-    $('.guide-art').innerHTML = guideScene(scene);
-    $('#guide-title').textContent = connected ? 'Google Driveに接続済みです' : title;
-    $('#guide-copy').textContent = connected ? '自分のGoogle Driveに画像を保存できます。' : copy;
-    $('#guide-tip').textContent = connected ? '接続の確認や解除は「設定」→「Google Drive」から。' : tip;
-    $('#guide-privacy').classList.toggle('hidden', scene !== 'privacy');
-    const offerDrive = scene === 'drive' && !connected && !photosOffline;
-    drive.classList.toggle('hidden', !offerDrive);
-    next.classList.toggle('primary', !offerDrive);
-    $('#guide-swipe').classList.toggle('hidden', index !== 0);
-    dialog.dataset.scene = scene;
-    prev.classList.toggle('hidden', index === 0);
-    next.textContent = index === steps.length - 1 ? '完了' : offerDrive ? 'あとで' : '次へ';
-    body.scrollTop = 0;
-    if (direction && !reduced.matches) {
-      body.animate([{ opacity: .25, transform: 'translateX(' + direction * 18 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 250, easing: 'ease-out' });
-    }
-    if (dialog.open) $('#guide-title').focus({ preventScroll: true });
-  }
-  $('#guide-close').onclick = () => dialog.close();
-  function move(delta) {
-    if (index + delta < 0 || index + delta >= steps.length) return;
-    index += delta;
-    draw(delta);
-  }
-  prev.onclick = () => move(-1);
-  next.onclick = () => index === steps.length - 1 ? dialog.close() : move(1);
-
-  // Keep vertical scrolling and pinch zoom native. Swiping never closes the guide.
-  let start;
-  function resetSwipe() {
-    start = null;
-    body.style.removeProperty('transform');
-  }
-  body.onpointerdown = event => {
-    resetSwipe();
-    if (!event.isPrimary || event.button !== 0 || event.target.closest('a, button')) return;
-    start = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    body.setPointerCapture(event.pointerId);
-  };
-  body.onpointermove = event => {
-    if (event.pointerId !== start?.id) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return resetSwipe();
-    if (!reduced.matches && Math.abs(dx) > 8) {
-      body.style.transform = 'translateX(' + Math.max(-42, Math.min(42, dx * .3)) + 'px)';
-    }
-  };
-  body.onpointerup = event => {
-    if (event.pointerId !== start?.id) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    resetSwipe();
-    if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
-  };
-  body.onpointercancel = body.onlostpointercapture = resetSwipe;
-  drive.onclick = async () => {
-    await showPhotoDrivePrompt();
-    if (dialog.open && steps[index][0] === 'drive') draw();
-  };
-  const updateDrive = () => { if (steps[index][0] === 'drive' && !driveDialog?.open) draw(); };
-  document.addEventListener('photo-drive-change', updateDrive);
-  dialog.addEventListener('close', () => {
-    resetSwipe();
-    document.removeEventListener('photo-drive-change', updateDrive);
-  }, { once: true });
-  draw();
-  dialog.showModal();
-  $('#guide-title').focus({ preventScroll: true });
-  storageSet(guideSeenKey(), '1');
-}
-
-function maybeShowPhotoGuide() {
-  if (photosOffline || !state.user || document.querySelector('dialog[open]')) return;
-  if (!storageGet(guideSeenKey()) && !storageGet('pv_lp_seen')) openPhotoGuide();
-}
-
 function leaveAppView(discard) {
   if (!currentView) return;
   const view = currentView;
@@ -404,8 +233,19 @@ function leaveAppView(discard) {
   tenkeyCb = null;
   if (driveDialog?.open) driveDialog.close('navigation');
   if ($('#photo-guide').open) $('#photo-guide').close();
-  document.body.classList.remove('keyboard-open', 'collection-readonly');
+  document.body.classList.remove('keyboard-open', 'keyboard-pending', 'collection-readonly');
   document.body.style.overflow = '';
+}
+
+// Only the visibility of the Trade tab is a preference. Links stay usable in either state.
+function storageQualityKey() { return 'pv_photo_quality_' + state.user.id; }
+function highQualityPhotos() { return storageGet(storageQualityKey()) === 'high'; }
+function tradeTabKey() { return 'pv_hide_trade_tab_' + state.user.id; }
+function updateTradeTab(name) {
+  const hidden = storageGet(tradeTabKey()) === '1';
+  appNav.querySelector('[data-tab="trade"]').hidden = hidden;
+  appNav.classList.toggle('without-trade', hidden);
+  selectAppTab(name);
 }
 
 function showAppChrome(name, { guest = false, offline = false } = {}) {
@@ -417,6 +257,7 @@ function showAppChrome(name, { guest = false, offline = false } = {}) {
   initMobileKeyboard();
   document.body.classList.remove('gated');
   if (!guest && !offline) renderAccountIcon();
+  if (!guest) updateTradeTab(name);
   if (!guest) syncOutboxNow(); // 端末に積んだ変更の件数表示と、通信できていれば送信
 }
 
@@ -425,13 +266,6 @@ document.addEventListener('click', event => {
 });
 
 async function renderAppRoute(url, { discard = false, restore = false } = {}) {
-  // 以前の通知・リンク（trade?thread=）は、メッセージタブの会話へ読み替える
-  if (photoRoute(url) === 'trade' && url.searchParams.has('thread')) {
-    const thread = url.searchParams.get('thread');
-    url = new URL('messages', appBase);
-    url.searchParams.set('thread', thread);
-    history.replaceState(history.state, '', url);
-  }
   const name = photoRoute(url);
   if (!name) return;
   const version = ++routeSequence;
@@ -513,7 +347,6 @@ async function renderAppRoute(url, { discard = false, restore = false } = {}) {
       if (name === 'home' && !url.search) maybeShowPhotoGuide();
     }
     prefetchRouteScripts();
-    if (!shared) refreshTradeUnread();
     if (view.active() && restore) window.scrollTo(0, scrollPositions.get(entry) || 0);
   } catch (err) {
     view.root.removeAttribute('aria-busy');
@@ -591,18 +424,19 @@ function initIosChrome(view) {
   });
 }
 
-function navigatePhotos(destination, { replace = false, discard = false } = {}) {
+function navigatePhotos(destination, { replace = false, discard = false, tradeParent = null } = {}) {
   const url = new URL(destination, location.href);
   if (!photoRoute(url)) { location.assign(url); return; }
   if (url.pathname === location.pathname && url.search === location.search && !discard && currentView) return;
   if (replace) history.replaceState({ photoEntry: uuid() }, '', url);
-  else history.pushState({ photoEntry: uuid() }, '', url);
+  else history.pushState({ photoEntry: uuid(), tradeParent }, '', url);
   renderAppRoute(url, { discard });
 }
 
 async function bootPhotos() {
   let url = new URL(location.href);
-  const entry = url.pathname === appBase.pathname ? url.searchParams.get('view') : null;
+  const viewName = url.pathname === appBase.pathname ? url.searchParams.get('view') : null;
+  const entry = viewName === 'messages' ? 'trade' : viewName;
   if (Object.hasOwn(appRoutes, entry)) {
     const requested = new URL(entry, appBase);
     url.searchParams.delete('view');
@@ -639,8 +473,7 @@ async function bootPhotos() {
   }
 
   appOutlet.append($('#page-welcome').content.cloneNode(true));
-  await loadPhotoScript('../account/login-bridge.js?v=20261123-1').catch(() => {});
-  await loadPhotoScript('assets/lp.js?v=20261214-13');
+  await loadPhotoScript('assets/lp.js?v=20261229-1');
   refreshPhotoIcons();
 }
 
@@ -652,6 +485,7 @@ if ('serviceWorker' in navigator) {
        省データ・低速回線ではメッセージを送らなければ画面 JS は precache されない。
        オフライン保存を明示的に有効化済みの利用者は、その意思を優先して温める。 */
     navigator.serviceWorker.register('offline-worker.js', { scope: './' }).then(registration => {
+      if (!registration) return;
       const offlineOptedIn = typeof offlineAccount === 'function' && (offlineAccount()?.until || 0) > Date.now();
       if (connectionIsConstrained() && !offlineOptedIn) return;
       const warm = worker => worker?.postMessage({ type: 'warm-routes' });

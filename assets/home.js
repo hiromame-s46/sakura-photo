@@ -76,9 +76,12 @@ function mountHome(view) {
   function setHomeToolsDisabled(disabled) {
     for (const selector of ['#home-search', '#home-member', '#home-sort', '#home-duplicates',
       '#view-btn-table', '#view-btn-grid', '#view-btn-matrix',
-      '#home-quick-complete', '#home-quick-duplicates']) {
+      '#home-quick-complete', '#home-quick-near', '#home-quick-duplicates']) {
       const el = $(selector);
-      if (el) el.disabled = disabled;
+      if (!el) continue;
+      // 読み込み完了時は、描画済みの件数やオフライン状態による無効化を残す。
+      if (!disabled && (selector.startsWith('#home-quick-') || selector === '#view-btn-matrix')) continue;
+      el.disabled = disabled;
     }
     $$('#home-chips button').forEach(button => { button.disabled = disabled; });
     const filters = $('#home-filters');
@@ -181,11 +184,18 @@ function mountHome(view) {
   function groupComplete(g) {
     return !g.personalOnly && POSES.every(p => g.poses[p] && g.poses[p].qty > 0);
   }
+  function groupNearComplete(g) {
+    return !g.personalOnly && POSES.filter(p => g.poses[p]?.qty > 0).length === POSES.length - 1;
+  }
   function filteredHoldings(list = baseFilteredHoldings(), groups = groupHoldings(list)) {
     if (completeFilter !== 'all' || $('#home-duplicates').checked) {
-      const want = completeFilter === 'complete';
+      const matchesProgress = g => {
+        if (completeFilter === 'near') return groupNearComplete(g);
+        if (completeFilter === 'all') return true;
+        return groupComplete(g) === (completeFilter === 'complete');
+      };
       const keys = new Set(groups
-        .filter(g => (completeFilter === 'all' || groupComplete(g) === want) &&
+        .filter(g => matchesProgress(g) &&
           (!$('#home-duplicates').checked || groupDuplicateCount(g) > 0))
         .map(g => setKey(g.member, g.kind)));
       list = list.filter(h => keys.has(groupKey(h)));
@@ -227,9 +237,13 @@ function mountHome(view) {
     const advancedFilters = Boolean($('#home-member').value) || completeFilter !== 'all' || $('#home-duplicates').checked;
     const filtering = Boolean($('#home-search').value.trim()) || advancedFilters;
     $('#home-active-filters').classList.toggle('hidden', !advancedFilters);
+    const nearCount = allGroups.filter(groupNearComplete).length;
     const allComplete = allGroups.filter(groupComplete).length;
     const allDuplicates = allGroups.reduce((sum, group) => sum + groupDuplicateCount(group), 0);
     $('#home-total').textContent = allTotal.toLocaleString('ja-JP');
+    $('#home-total-near').textContent = nearCount.toLocaleString('ja-JP');
+    $('#home-quick-near').disabled = !nearCount && completeFilter !== 'near';
+    setPressed($('#home-quick-near'), completeFilter === 'near');
     $('#home-total-complete').textContent = allComplete.toLocaleString('ja-JP');
     $('#home-total-duplicates').textContent = allDuplicates.toLocaleString('ja-JP');
     $('#home-quick-complete').disabled = !allComplete && completeFilter !== 'complete';
@@ -259,10 +273,12 @@ function mountHome(view) {
     $('#home-table').classList.toggle('hidden', view !== 'table');
     $('#home-grid').classList.toggle('hidden', view !== 'grid');
     $('#home-matrix').classList.toggle('hidden', view !== 'matrix');
+    $('#home-stats').classList.toggle('hidden', view === 'matrix');
     $('#home-filters').classList.toggle('hidden', view === 'matrix');
     $('#home-search').setAttribute('aria-label', view === 'matrix' ? '所持表を検索' : '所持写真を検索');
     const byMember = pageName && browse === 'member';
-    $('#home-search').placeholder = view === 'matrix' || byMember ? '衣装・ポーズ'
+    $('#home-search').placeholder = view !== 'matrix' && matchMedia('(max-width: 375px)').matches ? '写真を検索'
+      : view === 'matrix' || byMember ? '衣装・ポーズ'
       : pageName ? '名前・ポーズ' : '名前・衣装・ポーズ';
     if (view === 'matrix') {
       for (const selector of ['#home-clear', '#home-empty', '#home-noresult']) $(selector).classList.add('hidden');
@@ -290,6 +306,11 @@ function mountHome(view) {
   });
   function clearHomeFilters() {
     $('#home-search').value = '';
+    if (homeView() === 'matrix') {
+      $('#matrix-filter').value = 'all';
+      renderMatrix();
+      return;
+    }
     $('#home-member').value = '';
     completeFilter = 'all';
     $('#home-duplicates').checked = false;
@@ -301,7 +322,7 @@ function mountHome(view) {
     const poses = g.personalOnly ? Object.keys(g.poses) : [...new Set([...POSES, ...Object.keys(g.poses)])];
     return poses.map(p => {
       const e = g.poses[p];
-      if (!e) return `<button type="button" class="hg-pose none" data-add-member="${esc(g.member)}" data-add-kind="${esc(g.kind)}" data-add-pose="${esc(p)}" aria-label="${esc(`${g.member}『${g.kind}』の${p}を追加`)}"><span>${esc(p)}</span><b>＋</b></button>`;
+      if (!e) return `<button type="button" class="hg-pose none" data-add-member="${esc(g.member)}" data-add-kind="${esc(g.kind)}" data-add-pose="${esc(p)}" aria-label="${esc(`${g.member}『${g.kind}』の${p}を追加`)}"><span>${esc(p)}</span><b>${photoIcons.markup('plus')}</b></button>`;
       const ref = imageRef(e.holding);
       const body = canReadImage(ref)
         ? `<span class="pose-photo" aria-hidden="true"><span class="pose-thumbnail" data-ref="${esc(ref)}"></span>${e.qty > 1 ? `<span class="pose-count-badge">×${e.qty}</span>` : ''}</span>`
@@ -540,7 +561,7 @@ function mountHome(view) {
       item.innerHTML = `<a class="collection-directory-link" href="${esc(browseHref(browse, row.title))}">
         <span class="hg-thumb" aria-hidden="true"><span class="ph ph-initial">${esc(directoryInitial(row.title))}</span></span>
         <span class="collection-directory-name"><strong>${esc(row.title)}</strong><small>${row.sets} ${browse === 'member' ? '種類' : '人'} · ${row.total} 枚</small></span>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        ${photoIcons.markup('chevron-right')}
       </a>`;
       directory.append(item);
       if (row.thumbId) loadThumb(row.thumbId, item.querySelector('.hg-thumb'));
@@ -599,6 +620,8 @@ function mountHome(view) {
   }
   function renderMatrix() {
     const result = $('#matrix-result');
+    const filter = $('#matrix-filter').value;
+    $('#home-clear').classList.toggle('hidden', filter === 'all' && !$('#home-search').value.trim());
     for (const image of result.querySelectorAll('[data-thumb-id]')) thumbObserver.unobserve(image);
     $('#home-summary').textContent = '';
     $('#matrix-progress').classList.add('hidden');
@@ -658,7 +681,6 @@ function mountHome(view) {
       $('#matrix-progress').classList.remove('hidden');
     }
     const query = normalizeJa($('#home-search').value).trim().split(/\s+/).filter(Boolean);
-    const filter = $('#matrix-filter').value;
     const rows = allGroups.map(group => {
       const holding = owned.get(group.kind_name);
       const totalOwned = group.poses.filter(card => holding?.poses[card.pose]?.qty > 0).length;
@@ -670,9 +692,11 @@ function mountHome(view) {
       const direction = sort === 'owned-last' ? 1 : -1;
       rows.sort((a, b) => direction * (a.totalOwned - b.totalOwned));
     }
-    const visibleRows = rows.filter(({ group, totalOwned }) => {
+    const visibleRows = rows.filter(({ group, holding, totalOwned }) => {
       const haystack = normalizeJa([matrixMember, group.kind_name, ...group.poses.map(card => card.pose)].join(' '));
       if (!query.every(term => haystack.includes(term))) return false;
+      if (filter === 'duplicates') return holding && groupDuplicateCount(holding) > 0;
+      if (filter === 'near') return !group.personal && totalOwned > 0 && group.poses.length - totalOwned === 1;
       if (filter === 'missing') return totalOwned < group.poses.length;
       if (filter === 'none') return totalOwned === 0;
       if (filter === 'complete') return totalOwned === group.poses.length;
@@ -738,14 +762,13 @@ function mountHome(view) {
       if (group?.poses[button.dataset.visitPose]) openDetail(group.poses[button.dataset.visitPose]);
     }
   });
-  /** 枚数変更時、該当グループ（グリッドは該当カード）だけを描き直す */
-  $('#home-quick-complete').addEventListener('click', () => {
-    if (homeView() === 'matrix') storageSet('pv_home_view', 'table');
-    completeFilter = completeFilter === 'complete' ? 'all' : 'complete';
-    renderHome();
-  });
+  for (const progress of ['complete', 'near']) {
+    $('#home-quick-' + progress).addEventListener('click', () => {
+      completeFilter = completeFilter === progress ? 'all' : progress;
+      renderHome();
+    });
+  }
   $('#home-quick-duplicates').addEventListener('click', () => {
-    if (homeView() === 'matrix') storageSet('pv_home_view', 'table');
     const filter = $('#home-duplicates');
     filter.checked = !filter.checked;
     renderHome();
@@ -768,7 +791,7 @@ function mountHome(view) {
   $('#view-btn-grid').addEventListener('click', () => { storageSet('pv_home_view', 'grid'); renderHome(); });
   $('#view-btn-matrix').addEventListener('click', () => {
     if (!pageName) {
-      matrixMember = $('#home-member').value || matrixMember || collection.holdings[0]?.member_name || '';
+      matrixMember = $('#home-member').value || matrixMember;
       storageSet('pv_home_matrix_member', matrixMember);
     }
     storageSet('pv_home_view', 'matrix');
@@ -908,7 +931,9 @@ function mountHome(view) {
     transferForm.classList.toggle('hidden', !open);
     transferButton.classList.toggle('hidden', open);
     transferButton.setAttribute('aria-expanded', String(open));
-    if (open) transferQty.focus();
+    if (open) requestAnimationFrame(() => {
+      if (!transferForm.classList.contains('hidden')) transferForm.scrollIntoView({ block: 'nearest' });
+    });
   }
   function transferTarget(d) {
     return d.holdings.find(h => !h.personal && Number(h.catalog_id) > 0);
@@ -919,17 +944,31 @@ function mountHome(view) {
   function transferDraft(own) {
     const token = own?.token || '';
     const revision = own?.revision || 0;
-    const saved = JSON.parse(storageGet(transferKey) || 'null');
-    if (saved && saved.token === token && saved.revision === revision) return saved;
+    let saved;
+    try { saved = JSON.parse(storageGet(transferKey) || 'null'); } catch { /* Start with the published list. */ }
+    if (Array.isArray(saved?.give) && Array.isArray(saved.want) && saved.token === token && saved.revision === revision) return saved;
     const pairs = cards => (cards || []).map(card => [Number(card.catalog_id), card]);
     return { token, revision, fields: {}, give: pairs(own?.give), want: pairs(own?.want) };
   }
-  function updateTransferButtons() {
-    const quantity = transferQty.valueAsNumber;
-    $('#detail-transfer-minus').disabled = !(quantity > 1);
-    $('#detail-transfer-plus').disabled = !(quantity < Number(transferQty.max));
-    $('#detail-transfer-save').disabled = !transferQty.validity.valid || transferButton.disabled;
-    $('#detail-transfer-save').textContent = transferQty.validity.valid ? quantity + '枚追加する' : '追加する';
+  let transferAmount = 1;
+  let transferLimit = 0;
+  let availableForDraft = 0;
+  function validTransfer() {
+    return Number.isInteger(transferAmount) && transferAmount >= 1 && transferAmount <= transferLimit;
+  }
+  function updateTransferButtons(quantity = transferAmount) {
+    transferAmount = Math.max(1, Math.min(transferLimit, quantity));
+    transferQty.textContent = transferAmount;
+    transferQty.setAttribute('aria-label', '追加する枚数 ' + transferAmount + '枚。テンキーで変更');
+    transferQty.disabled = transferLimit < 1;
+    $('#detail-transfer-minus').disabled = transferAmount <= 1;
+    $('#detail-transfer-plus').disabled = transferAmount >= transferLimit;
+    $('#detail-transfer-left').textContent = '手元に残る ' + Math.max(0, availableForDraft - transferAmount) + '枚';
+    const spares = availableForDraft - 1;
+    $('#detail-transfer-spares').classList.toggle('hidden', spares <= 0 || spares > transferLimit || spares === transferAmount);
+    $('#detail-transfer-spares').textContent = '1枚残して譲る（' + spares + '枚）';
+    $('#detail-transfer-save').disabled = !validTransfer() || transferButton.disabled;
+    $('#detail-transfer-save').textContent = transferAmount + '枚追加';
   }
   function renderTransfer(d) {
     if (collection.detail !== d) return;
@@ -941,16 +980,17 @@ function mountHome(view) {
     const count = Number(give.get(id)?.quantity || 0);
     const listed = Number(d.own?.give.find(item => Number(item.catalog_id) === id)?.quantity || 0);
     const owned = transferOwned(d, id);
-    const left = Math.min(99, owned) - count;
+    const left = owned - count;
     const reason = new Map(d.transfer.want).has(id) ? '「欲しい写真」に入っています。'
-      : !count && give.size >= 30 ? '譲渡リストは30種までです。'
       : left < 0 ? '所持枚数を超えています。募集を編集してください。' : '';
     transferStatus.textContent = [
-      count ? `${count}枚が譲渡リストに入っています。` : '',
+      count ? `${count}枚が譲るリストに入っています。` : '',
       listed !== count ? `下書き${count}枚・現在の募集${listed}枚` : '', reason,
     ].filter(Boolean).join(' ');
     transferButton.disabled = left <= 0 || !!reason;
-    transferQty.max = String(Math.max(0, left));
+    availableForDraft = owned - count;
+    transferLimit = Math.max(0, left);
+    $('#detail-transfer-view').classList.toggle('hidden', !count);
     if (transferButton.disabled) showTransferForm(false);
     updateTransferButtons();
   }
@@ -958,6 +998,7 @@ function mountHome(view) {
     showTransferForm(false);
     transferButton.disabled = true;
     transferStatus.textContent = '';
+    $('#detail-transfer-view').classList.add('hidden');
     if (!transferTarget(d) || !state.user || photosOffline) return;
     try {
       const { own } = await api('api/trade.php?action=own_items', { signal, cache: 'no-store' });
@@ -967,7 +1008,7 @@ function mountHome(view) {
       renderTransfer(d);
     } catch {
       if (collection.detail === d) {
-        transferStatus.textContent = '譲渡リストを取得できませんでした。タップして再試行できます。';
+        transferStatus.textContent = '譲るリストを取得できませんでした。タップして再試行できます。';
         transferButton.disabled = false;
       }
     }
@@ -976,39 +1017,38 @@ function mountHome(view) {
     const d = collection.detail;
     if (!d) return;
     if (!d.transfer) { loadTransfer(d); return; }
-    transferQty.value = '1';
-    updateTransferButtons();
+    updateTransferButtons(1);
     showTransferForm(true);
   });
-  transferQty.addEventListener('input', updateTransferButtons);
+  transferQty.addEventListener('click', () => {
+    if (transferLimit) openTenkey(transferAmount, updateTransferButtons, 1, transferLimit);
+  });
+  $('#detail-transfer-spares').addEventListener('click', () => updateTransferButtons(availableForDraft - 1));
   for (const [id, delta] of [['minus', -1], ['plus', 1]]) {
-    $('#detail-transfer-' + id).addEventListener('click', () => {
-      transferQty.value = String(Math.min(Number(transferQty.max), Math.max(1, transferQty.valueAsNumber + delta)));
-      updateTransferButtons();
-    });
+    $('#detail-transfer-' + id).addEventListener('click', () => updateTransferButtons(transferAmount + delta));
   }
   $('#detail-transfer-cancel').addEventListener('click', () => { showTransferForm(false); transferButton.focus(); });
   transferForm.addEventListener('submit', async event => {
     event.preventDefault();
     const d = collection.detail;
-    if (!d?.transfer || qtyConfirming || detailDeleting || transferButton.disabled || !transferQty.reportValidity()) return;
+    if (!d?.transfer || qtyConfirming || detailDeleting || transferButton.disabled || !validTransfer()) return;
     const card = transferTarget(d);
     const id = Number(card.catalog_id);
     const { member_name, kind_name, pose } = card;
-    const quantity = transferQty.valueAsNumber;
+    const quantity = transferAmount;
     const give = new Map(d.transfer.give);
     const total = Number(give.get(id)?.quantity || 0) + quantity;
     const owned = transferOwned(d, id);
-    if (total === owned && storageGet(skipLastKey) !== '1' && !await confirmDialog('最後の1枚まで譲渡リストに追加しますか？', {
+    if (total === owned && storageGet(skipLastKey) !== '1' && !await confirmDialog('最後の1枚まで譲るリストに追加しますか？', {
       okLabel: '追加する', danger: false, rememberLabel: '今後は表示しない', onRemember: () => storageSet(skipLastKey, '1'),
     })) return;
-    if (!active() || collection.detail !== d || !transferQty.reportValidity()) return;
+    if (!active() || collection.detail !== d || !validTransfer()) return;
     if (JSON.stringify(transferDraft(d.own)) !== JSON.stringify(d.transfer)) {
       await loadTransfer(d);
       toast('下書きが変更されました。枚数を確認してください。');
       return;
     }
-    give.set(id, { catalog_id: id, member_name, kind_name, pose, quantity: total });
+    give.set(id, { catalog_id: id, member_name, kind_name, pose, quantity: total, fromCollection: true });
     d.transfer = { ...d.transfer, give: [...give], step: 1 };
     const saved = storageSet(transferKey, JSON.stringify(d.transfer));
     showTransferForm(false);
@@ -1054,10 +1094,14 @@ function mountHome(view) {
     const input = $('#detail-acquired');
     const dates = d.holdings.map(row => row.acquired_on).filter(Boolean).sort();
     input.value = dates[0] || '';
+    $('#detail-date-text').textContent = input.value ? input.value.replaceAll('-', '/') : '日付を選ぶ';
     input.max = localYmd();
     input.disabled = photosOffline || acquiredSaving;
   }
   let acquiredSaving = false;
+  $('#detail-acquired').addEventListener('click', event => {
+    try { event.currentTarget.showPicker?.(); } catch { /* Keep the native date control. */ }
+  });
   $('#detail-acquired').addEventListener('change', async event => {
     const input = event.currentTarget;
     const detail = collection.detail;
@@ -1441,5 +1485,6 @@ function mountHome(view) {
   window.addEventListener('pagehide', releaseImages, { signal });
   outboxEvents.addEventListener('flushed', () => { if (active() && !homeLoading && !photosOffline) loadHome(); }, { signal });
   window.addEventListener('pageshow', e => { if (e.persisted) { closeDetail(); loadHome(); } }, { signal });
+  document.addEventListener('photo-guide-saved', () => { if (active()) loadHome(); }, { signal });
   return loadHome();
 }

@@ -221,7 +221,7 @@ function mountAdd(view) {
   function renderBatchItem(item) {
     const el = document.createElement('div');
     el.className = 'ax-cell'; el.id = 'batch-' + item.id;
-    el.innerHTML = `<button type="button" class="ax-cell-open" aria-label="この写真を確認" disabled><img src="${escAttr(item.preview)}" alt="" loading="lazy" decoding="async"><span class="ax-cell-chip ocr">待機中</span></button><button type="button" class="ax-cell-remove" aria-label="この写真を取り除く">×</button>`;
+    el.innerHTML = `<button type="button" class="ax-cell-open" aria-label="この写真を確認" disabled><img src="${escAttr(item.preview)}" alt="" loading="lazy" decoding="async"><span class="ax-cell-chip ocr">待機中</span></button><button type="button" class="ax-cell-remove" aria-label="この写真を取り除く">${photoIcons.markup('x')}</button>`;
     el.querySelector('.ax-cell-remove').addEventListener('click', e => { e.stopPropagation(); removeItem(item); });
     el.querySelector('.ax-cell-open').addEventListener('click', () => {
       /* 未確認のソースは、まず切り取り位置の確認へ案内する */
@@ -462,20 +462,7 @@ function mountAdd(view) {
     item.faceMember = null;
     if (photosOffline || signal.aborted) return;
     try {
-      const c = downscaleCanvas(master, 1200);
-      const blob = await canvasToBlob(c, 0.85);
-      if (!blob) throw new Error('画像の変換に失敗しました。');
-      const image = b64e(new Uint8Array(await blob.arrayBuffer()));
-      const d = await api('../buddies-ai/vision/api?action=vision_judge_image', {
-        method: 'POST', body: JSON.stringify({ image }), signal: AbortSignal.timeout(25000),
-      });
-      if (!d.ok) throw new Error(d.error || 'Hue Visionから判定結果を受け取れませんでした。');
-      const faces = Array.isArray(d.faces) ? d.faces : [];
-      if (faces.length !== 1) return;
-      const top = (faces[0].top || [])[0];
-      const name = String(faces[0].match || '').trim();
-      if (!name) return;
-      item.faceMember = { name, score: top?.cos ?? top?.score ?? null };
+      item.faceMember = await detectPhotoMember(master, signal) || null;
     } catch { /* OCR and manual correction remain available. */ }
   }
   async function readPhotoLabel(item, master) {
@@ -660,7 +647,7 @@ function mountAdd(view) {
       list.appendChild(row);
     });
     $('#frames-add').disabled = !source.detected;
-    if (window.lucide) lucide.createIcons();
+    photoIcons.refresh();
   }
   function selectFrame(cardId) {
     framesSelectedId = framesSelectedId === cardId ? null : cardId;
@@ -990,12 +977,12 @@ function mountAdd(view) {
             <button class="ax-field" data-a="pick-member" type="button">
               <span class="ax-field-label">メンバー</span>
               <span class="ax-field-val">${esc(memberVal)}${fromFace ? '<span class="ax-field-tag">AI</span>' : ''}</span>
-              <i data-lucide="chevron-down"></i>
+              <i data-photo-icon="chevron-down"></i>
             </button>
             <button class="ax-field" data-a="pick-kind" type="button">
               <span class="ax-field-label">衣装</span>
               <span class="ax-field-val">${item.selected ? esc(item.selected.kind_name) : item.pendingKind ? esc(item.pendingKind) : item.groups.length ? `候補を見る（${item.groups.length}件）` : '衣装を選ぶ'}</span>
-              <i data-lucide="chevron-down"></i>
+              <i data-photo-icon="chevron-down"></i>
             </button>
           </div>
         </div>
@@ -1007,9 +994,9 @@ function mountAdd(view) {
         <div class="ax-qtyrow">
           <span class="ax-field-label">枚数</span>
           <div class="ax-qty">
-            <button class="ax-qty-btn" data-a="minus" type="button" aria-label="枚数を1枚減らす"${item.qty <= 1 ? ' disabled' : ''}>−</button>
+            <button class="ax-qty-btn" data-a="minus" type="button" aria-label="枚数を1枚減らす"${item.qty <= 1 ? ' disabled' : ''}>${photoIcons.markup('minus')}</button>
             <button class="ax-qty-num" data-a="num" type="button" aria-label="枚数 ${item.qty}枚、枚数を入力">${item.qty}</button>
-            <button class="ax-qty-btn" data-a="plus" type="button" aria-label="枚数を1枚増やす"${item.qty >= 999 ? ' disabled' : ''}>＋</button>
+            <button class="ax-qty-btn" data-a="plus" type="button" aria-label="枚数を1枚増やす"${item.qty >= 999 ? ' disabled' : ''}>${photoIcons.markup('plus')}</button>
           </div>
         </div>
         ${!item.cleanBlob ? '<p class="error">画像を読み込めませんでした。切り取りを調整するか、写真を外してください。</p>' : ''}
@@ -1033,7 +1020,7 @@ function mountAdd(view) {
       renderItemTools(item, el);
     });
     updateConfirmProgress();
-    if (window.lucide) lucide.createIcons();
+    photoIcons.refresh();
   }
   function renderPoses(item, el) {
     const area = el.querySelector('.ax-poses-area');
@@ -1423,8 +1410,8 @@ function mountAdd(view) {
   function renderItemTools(item, el) {
     const area = el.querySelector('.ax-tools');
     let html = '';
-    if (!photosOffline && !item.selected) html += '<button class="btn ax-retry" type="button"><i data-lucide="refresh-cw"></i>もう一度読み取る</button>';
-    area.innerHTML = html + '<button class="btn ghost ax-drop-photo" type="button"><i data-lucide="x"></i>この写真を外す</button>';
+    if (!photosOffline && !item.selected) html += '<button class="btn ax-retry" type="button"><i data-photo-icon="refresh-cw"></i>もう一度読み取る</button>';
+    area.innerHTML = html + '<button class="btn ghost ax-drop-photo" type="button"><i data-photo-icon="x"></i>この写真を外す</button>';
     area.querySelector('.ax-drop-photo').addEventListener('click', () => removeItem(item));
     const retryBtn = area.querySelector('.ax-retry');
     if (retryBtn) retryBtn.addEventListener('click', async () => {
@@ -1455,7 +1442,7 @@ function mountAdd(view) {
     const actions = $('#saving-actions');
     if (actions) actions.classList.toggle('hidden', phase !== 'error');
     if (phase === 'error') {
-      if (window.lucide) lucide.createIcons();
+      photoIcons.refresh();
       $('#saving-retry')?.focus({ preventScroll: true });
     }
   }
@@ -1898,13 +1885,13 @@ function mountAdd(view) {
         row.innerHTML = `<strong>${esc(pose)}</strong><div class="manual-photo-actions">
           <input type="file" accept="image/*" hidden>
           <button class="manual-photo-button" type="button">
-            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7m3 4h6m-3-3v6M3 17l5-5 4 4 2-2 7 5"/><circle cx="8" cy="8" r="1"/></svg>
+            ${photoIcons.markup('image-plus')}
             <img alt="" hidden>
           </button>
         </div><div class="ax-qty">
-          <button class="ax-qty-btn" type="button" data-change="-1" aria-label="${esc(pose)}を1枚減らす">−</button>
+          <button class="ax-qty-btn" type="button" data-change="-1" aria-label="${esc(pose)}を1枚減らす">${photoIcons.markup('minus')}</button>
           <button class="ax-qty-num" type="button">${manual.poses.get(id) || 0}</button>
-          <button class="ax-qty-btn" type="button" data-change="1" aria-label="${esc(pose)}を1枚増やす">＋</button>
+          <button class="ax-qty-btn" type="button" data-change="1" aria-label="${esc(pose)}を1枚増やす">${photoIcons.markup('plus')}</button>
         </div>`;
         const number = row.querySelector('.ax-qty-num');
         const setQty = qty => {
@@ -3053,7 +3040,7 @@ function mountAdd(view) {
     const next = document.createElement('button');
     next.type = 'button';
     next.className = 'crop-strip-photo crop-strip-new';
-    next.textContent = '＋';
+    next.append(photoIcons.create('plus'));
     next.setAttribute('aria-label', '次の写真の切り取りに戻る');
     next.setAttribute('aria-pressed', String(!cropEd.editing));
     next.addEventListener('click', () => returnToNextCrop());

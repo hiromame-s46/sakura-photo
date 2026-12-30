@@ -7,7 +7,7 @@ require_once __DIR__ . '/trade-exchange-images.php';
 require_once __DIR__ . '/trade-settlement.php';
 
 /**
- * 共有の交換予定（会話での「交換の提案」）の合意と受け渡し。
+ * 旧チャットで作成済みの共有の交換予定に限り、合意と受け渡しを継続する。
  * 1. 提案に合意する（plan_agree）: いまの内容（revision）を確認したことを記録する。
  *    ふたりがそろうと交換予定として確定し、合意前に記録されていた発送・到着も所持へ反映する。
  *    画像を渡す設定なら、端末は合意の前に自分の渡す写真の画像をこの交換に預ける（plan_handover）。
@@ -93,8 +93,8 @@ function apply_plan_sides(PDO $pdo, array $plan, bool $recordedOnly): void {
         if (($plan[$appliedColumn] ?? null) !== null) continue;
         if (!$sideGive && !$sideWant) continue;
         if ($recordedOnly && ($plan[$dateColumn] ?? null) === null) continue;
-        if ($sideGive) apply_plan_give($pdo, $sideUid, $sideGive);
-        if ($sideWant) apply_plan_want($pdo, $sideUid, $sideWant);
+        if ($sideGive) apply_plan_give($pdo, $sideUid, $sideGive, plan_reflects($plan, $sideUid === $owner));
+        if ($sideWant) apply_plan_want($pdo, $sideUid, $sideWant, plan_reflects($plan, $sideUid === $owner));
         $pdo->prepare("UPDATE trade_plans SET $appliedColumn = ?, updated_at = ? WHERE id = ?")
             ->execute([time(), time(), $plan['id']]);
     }
@@ -110,8 +110,8 @@ function finalize_shared_plan(PDO $pdo, array $plan): string {
     foreach ([[$owner, $give, (int)$plan['share_images']], [$peer, $want, (int)$plan['peer_share_images']]] as [$sender, $cards, $share]) {
         $keep = $share === 1 ? array_map(fn($card) => (int)$card['catalog_id'], $cards) : [];
         $sql = 'FROM trade_exchange_images WHERE exchange_token = ? AND sender_id = ?';
-        if ($keep) $sql .= ' AND catalog_id NOT IN (' . implode(', ', array_fill(0, count($keep), '?')) . ')';
-        $pdo->prepare('DELETE ' . $sql)->execute([$token, $sender, ...$keep]);
+        if ($keep) $sql .= ' AND catalog_id NOT IN (' . implode(', ', array_map('intval', $keep)) . ')';
+        $pdo->prepare('DELETE ' . $sql)->execute([$token, $sender]);
     }
     $now = time();
     $payload = ['alias' => plan_owner_alias($pdo, $plan), 'give' => $give, 'want' => $want, 'plan_id' => $plan['id']];
@@ -204,33 +204,4 @@ function handover_shared_plan(PDO $pdo, int $uid, array $body): never {
 /** 旧クライアント向けの別名。合意とは取り違えないよう、合意として扱う（確定はしない） */
 function confirm_shared_plan(PDO $pdo, int $uid, array $body): never {
     agree_shared_plan($pdo, $uid, $body);
-}
-
-
-/** 自分だけの交換予定を、メッセージの相手との共有の予定にする */
-function share_trade_plan(PDO $pdo, int $uid, array $body): never {
-    require_once __DIR__ . '/trade-threads.php';
-    $id = plan_id($body);
-    [$plan, $isOwner] = plan_for_user($pdo, $id, $uid);
-    if (!$isOwner || $plan['status'] !== 'planned') json_out(['error' => 'plan_unavailable'], 404);
-    if (plan_any_applied($plan)) json_out(['error' => 'plan_already_applied'], 409);
-    [$thread, $peer] = thread_access($pdo, $uid, $body['thread'] ?? null);
-    if ($thread['blocked_by'] !== null) json_out(['error' => 'thread_blocked'], 403);
-    if (plan_is_shared($plan) && (int)$plan['thread_id'] !== (int)$thread['id']) json_out(['error' => 'plan_unavailable'], 404);
-    // 相手が確定している分と重ならないか（相手が渡す分 = この予定の求）
-    $want = json_decode($plan['want'], true, 512, JSON_THROW_ON_ERROR);
-    if ($want) {
-        $stock = $pdo->prepare('SELECT catalog_id, SUM(quantity) AS total FROM holdings WHERE user_id = ? GROUP BY catalog_id');
-        $stock->execute([$peer]);
-        $quantities = array_column($stock->fetchAll(), 'total', 'catalog_id');
-        $reserved = plan_commitments($pdo, $peer, $id);
-        foreach ($want as $card) {
-            $left = (int)($quantities[$card['catalog_id']] ?? 0) - (int)($reserved[(int)$card['catalog_id']] ?? 0);
-            if ($left < (int)$card['quantity']) json_out(['error' => 'plan_peer_stock'], 409);
-        }
-    }
-    $pdo->prepare('UPDATE trade_plans SET thread_id = ?, partner_user_id = ?, revision = revision + 1, edited_by = ?,
-        owner_confirmed = NULL, peer_confirmed = NULL, owner_handover = NULL, peer_handover = NULL, updated_at = ? WHERE id = ?')
-        ->execute([(int)$thread['id'], $peer, $uid, time(), $id]);
-    json_out(['ok' => true, 'plan' => trade_plan_public(plan_for_user($pdo, $id, $uid)[0], $uid, $pdo)]);
 }

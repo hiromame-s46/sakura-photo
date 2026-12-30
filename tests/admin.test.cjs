@@ -22,8 +22,8 @@ test('photos admin: access, flow, reports, suspension, restoration and history',
     $db->exec("CREATE TABLE photo_suspensions (user_id BIGINT PRIMARY KEY, reason TEXT NOT NULL, created_at BIGINT NOT NULL)");
     $db->exec("INSERT INTO photo_suspensions VALUES (3,'旧メモ非公開',1)");
     $db->exec("INSERT INTO users (id,username,password_hash) SELECT 3,'legacy',password_hash FROM users WHERE id=1");
-    require 'api/trade-chat-report.php';
-    ensure_trade_chat_report_table($db);
+    require 'api/trade-comment-report.php';
+    ensure_comment_report_table($db);
     $db->exec("INSERT INTO users (id,username,password_hash) SELECT 2,'guest',password_hash FROM users WHERE id=1");
     $db->exec("INSERT INTO holdings(user_id,catalog_id,quantity) VALUES(2,1,7)");
     $token=str_repeat('a',32);
@@ -31,6 +31,12 @@ test('photos admin: access, flow, reports, suspension, restoration and history',
     $db->prepare('INSERT INTO trade_listings(user_id,token,revision,payload,updated_at) VALUES(2,?,1,?,?)')->execute([$token,$payload,time()]);
     $db->prepare('INSERT INTO trade_reports(reporter_id,listing_token,listing_owner_id,reason,created_at) VALUES (1,?,2,?,?)')->execute([$token,'<b>spam</b>',time()]);
     $db->prepare("INSERT INTO trade_chat_reports(reporter_id,reported_id,kind,target,reason,excerpt,created_at) VALUES(1,2,'thread','5','相談','[]',?)")->execute([time()]);
+    $id = str_repeat('c',24);
+    $db->prepare("INSERT INTO trade_public_comments VALUES (?, ?, 2, '募集主', '本文', ?)")->execute([$token,$id,time()]);
+    $db->prepare("INSERT INTO trade_public_comments VALUES (?, ?, 2, '募集主', '別の投稿', ?)")->execute([$token,str_repeat('b',24),time()]);
+    $db->prepare("INSERT INTO trade_chat_reports(reporter_id,reported_id,kind,target,reason,excerpt,created_at)
+                  VALUES(1,2,'comment',?,'不適切な投稿',?,?)")
+       ->execute([$id,json_encode([['mine'=>false,'text'=>'<b>本文</b>']]),time()]);
     foreach ([null,time()] as $time) $db->prepare('INSERT INTO trade_exchanges(token,owner_id,listing_token,listing_revision,payload,expires_at,completed_at) VALUES (?,2,?,1,?,?,?)')->execute([bin2hex(random_bytes(16)),$token,$payload,time()+600,$time]);
   `);
   function req(file,cookie='',body=null,site='same-origin') {
@@ -63,8 +69,17 @@ test('photos admin: access, flow, reports, suspension, restoration and history',
   const inbox=req('admin.php?tab=reports',admin).html;
   assert.match(inbox,/&lt;b&gt;spam&lt;\/b&gt;/);
   assert.match(inbox,/相談/);
+  assert.match(inbox,/通報時の公開コメント/);
+  assert.match(inbox,/&lt;b&gt;本文&lt;\/b&gt;/);
+  assert.match(inbox,/name="remove_comment"/);
   const csrf=inbox.match(/name="csrf" value="([^"]+)"/)[1];
   const submit=(fields,site)=>req('admin.php',admin,{csrf,reason:'確認',confirm:'yes',...fields},site);
+  const resolveComment={op:'resolve',report:'chat:2',remove_comment:'yes',id:'b'.repeat(24)};
+  assert.equal(submit(resolveComment,'cross-site').status,403);
+  assert.equal(php("echo $db->query('SELECT COUNT(*) FROM trade_public_comments')->fetchColumn();"),'2');
+  assert.equal(submit(resolveComment).status,303);
+  assert.equal(php("echo $db->query('SELECT body FROM trade_public_comments')->fetchColumn();"),'別の投稿');
+  assert.match(req('admin.php?tab=reports&done=1',admin).html,/公開コメントを削除/);
   const legacy=cookie('legacy');
   assert.doesNotMatch(req('access.php',legacy).html,/旧メモ非公開/);
   submit({op:'notice',uid:3,version:0,notice:'以前の停止の理由'});

@@ -307,9 +307,6 @@ function friendlyError(err) {
   const status = err && err.status;
   if (code === 'image_changed') return '比較後に登録画像が変更されました。画像と枚数は更新していません。';
   if (code === 'photos_suspended') return '櫻フォトの利用が制限されています。詳しい内容は「利用状況」のページで確認できます。';
-  if (code === 'chat_key_unavailable') return '暗号鍵を読み込めません。時間をおいてお試しください。';
-  if (code === 'chat_too_long') return 'メッセージが長すぎます。内容を分けて送ってください。';
-  if (code === 'chat_update_required') return '最新版に更新するため、櫻フォトを開き直してください。';
   if (code === 'collection_busy') return '保存が混み合っています。同じ内容でもう一度お試しください。';
   if (code === 'server_error') return '処理を完了できませんでした。時間をおいてお試しください。';
   if (code === 'collection_batch_changed') return '登録内容が変わりました。一覧で登録済みの枚数を確認してください。';
@@ -415,14 +412,14 @@ function showPageError(msg) {
     el.id = 'page-error';
     el.className = 'page-error card';
     el.setAttribute('role', 'alert');
-    el.innerHTML = '<p class="page-error-msg"></p><button class="btn" type="button"><i data-lucide="refresh-cw"></i>再読み込み</button>';
+    el.innerHTML = '<p class="page-error-msg"></p><button class="btn" type="button"><i data-photo-icon="refresh-cw"></i>再読み込み</button>';
     el.querySelector('button').addEventListener('click', () => location.reload());
     const main = document.querySelector('main');
     (main || document.body).prepend(el);
   }
   el.querySelector('.page-error-msg').textContent = msg;
   el.classList.remove('hidden');
-  if (window.lucide) lucide.createIcons();
+  photoIcons.refresh();
 }
 function hidePageError() {
   const el = $('#page-error');
@@ -833,18 +830,24 @@ function idbDelete(key) { return idbTx('readwrite', store => { store.delete(key)
 /* ============ テンキー ============
    ネイティブ dialog のボトムシート。決定でのみコールバックを呼び、
    ✕・Esc・背景タップは取消として現在値を変えない。 */
+let tenkeyFirst = true, tenkeyMax = Infinity;
 let tenkeyCb = null, tenkeyVal = '1', tenkeyMin = 1, tenkeyMaxLen = 3, tenkeyOpener = null;
 function renderTenkey() {
   const display = $('#tenkey-display');
   display.textContent = tenkeyVal;
+  const ok = $('#tenkey [data-k="ok"]');
+  if (ok) ok.disabled = Number(tenkeyVal) > tenkeyMax;
   display.setAttribute('aria-label', `入力中 ${tenkeyVal}枚`);
 }
-function openTenkey(current, cb, min = 1) {
+function openTenkey(current, cb, min = 1, max = Infinity, digits = 3) {
+  tenkeyFirst = true;
+  tenkeyMax = max;
+  $('#tenkey-title').textContent = Number.isFinite(max) ? '枚数を入力（' + min + '〜' + max + '枚）' : '枚数を入力';
   const dialog = $('#tenkey');
   tenkeyMin = min;
   // 現在値が3桁を超えていても、その桁数までは編集できるようにして値を壊さない。
   tenkeyVal = String(Math.max(0, parseInt(current ?? min, 10) || 0));
-  tenkeyMaxLen = Math.max(3, tenkeyVal.length);
+  tenkeyMaxLen = Math.max(digits, tenkeyVal.length, Number.isFinite(max) ? String(max).length : 0);
   tenkeyCb = cb;
   if (!dialog.open) tenkeyOpener = document.activeElement;
   renderTenkey();
@@ -854,6 +857,7 @@ function openTenkey(current, cb, min = 1) {
 }
 function closeTenkey(commit) {
   const dialog = $('#tenkey');
+  if (commit && Number(tenkeyVal) > tenkeyMax) return;
   const cb = tenkeyCb;
   const opener = tenkeyOpener;
   tenkeyCb = null;
@@ -868,8 +872,9 @@ function closeTenkey(commit) {
 function pressTenkey(k) {
   if (k === 'ok') { closeTenkey(true); return; }
   if (k === 'bs') tenkeyVal = tenkeyVal.length > 1 ? tenkeyVal.slice(0, -1) : '0';
-  else if (tenkeyVal === '0') tenkeyVal = k;
+  else if (tenkeyFirst || tenkeyVal === '0') tenkeyVal = k;
   else if (tenkeyVal.length < tenkeyMaxLen) tenkeyVal += k;
+  tenkeyFirst = false;
   renderTenkey();
 }
 $$('.tenkey-grid button').forEach(btn =>
@@ -949,128 +954,63 @@ function renderAccountIcon() {
 // キーボード表示中は、画面下の操作帯を通常の配置に戻す。
 let keyboardMonitoring = false;
 function initMobileKeyboard() {
-  const viewport = window.visualViewport;
-  if (!viewport || keyboardMonitoring) return;
+  if (keyboardMonitoring) return;
   keyboardMonitoring = true;
-  const update = () => {
-    const focused = document.activeElement?.matches('textarea, input:not([type=checkbox]):not([type=file])');
-    // 会話中は下のタブを隠しているが、入力欄をキーボードの真上に置くため同じく見張る
-    const keyboardVisible = (document.body.classList.contains('has-tabbar') || document.body.classList.contains('msg-thread-open')) && focused && viewport.scale === 1 && window.innerHeight - viewport.height > 150;
-    document.body.classList.toggle('keyboard-open', keyboardVisible);
-    if (keyboardVisible) {
-      document.body.style.setProperty('--photo-keyboard-inset', Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) + 'px');
-      document.body.style.setProperty('--photo-visual-height', viewport.height + 'px');
+  const vv = window.visualViewport;
+  const body = document.body;
+  const editable = node => node?.matches?.('textarea, [contenteditable="true"], input:is([type="text"],[type="email"],[type="search"],[type="tel"],[type="url"],[type="number"],[type="password"],:not([type])):not([readonly]):not([inputmode="none"])');
+  const mobile = () => matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  let height = window.innerHeight;
+  let waiting, frame;
+  function update() {
+    frame = 0;
+    const focused = editable(document.activeElement);
+    const visual = vv?.height ?? window.innerHeight;
+    // Android can resize both viewports. iOS can pan the visual one without resizing the page.
+    const delta = Math.max(window.innerHeight, height) - visual;
+    const shown = body.classList.contains('has-tabbar') && (focused || body.classList.contains('keyboard-open'))
+      && (mobile() || window.innerHeight - visual > 100) && delta > Math.min(112, height * .22);
+    if (!focused && !shown) height = window.innerHeight;
+    body.classList.toggle('keyboard-open', shown);
+    if (shown) {
+      body.classList.remove('keyboard-pending');
+      body.style.setProperty('--photo-keyboard-inset', Math.max(0, window.innerHeight - visual - (vv?.offsetTop || 0)) + 'px');
+      body.style.setProperty('--photo-visual-height', visual + 'px');
     } else {
-      document.body.style.removeProperty('--photo-keyboard-inset');
-      document.body.style.removeProperty('--photo-visual-height');
+      body.style.removeProperty('--photo-keyboard-inset');
+      body.style.removeProperty('--photo-visual-height');
     }
-  };
-  // scroll は高頻度に来るので、1フレームに1回へ間引く。
-  let updateQueued = false;
-  const queueUpdate = () => {
-    if (updateQueued) return;
-    updateQueued = true;
-    requestAnimationFrame(() => { updateQueued = false; update(); });
-  };
-  viewport.addEventListener('resize', queueUpdate);
-  viewport.addEventListener('scroll', queueUpdate);
-  document.addEventListener('focusin', update);
-  document.addEventListener('focusout', () => requestAnimationFrame(update));
+  }
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+  vv?.addEventListener('resize', schedule);
+  vv?.addEventListener('scroll', schedule);
+  window.addEventListener('resize', schedule);
+  window.addEventListener('orientationchange', () => { height = 0; schedule(); });
+  document.addEventListener('focusin', e => {
+    if (editable(e.target) && mobile()) {
+      height = Math.max(height, window.innerHeight);
+      body.classList.add('keyboard-pending');
+      clearTimeout(waiting);
+      waiting = setTimeout(() => { body.classList.remove('keyboard-pending'); update(); }, 700);
+    }
+    schedule();
+  });
+  document.addEventListener('focusout', () => {
+    requestAnimationFrame(() => {
+      if (!editable(document.activeElement)) body.classList.remove('keyboard-pending');
+      update();
+    });
+  });
 }
 function selectAppTab(active) {
-  // 欲しい写真はトレード画面（求）から開く画面なので、トレードのタブを選んだままにする
-  const selectedTab = active === 'wishlist' ? 'trade' : active;
+  const selectedTab = active === 'wishlist' ? 'home' : active;
   $$('.tabbar a').forEach(a => {
-    const current = (a.dataset.tab || a.getAttribute('href')) === selectedTab;
+    const current = !a.hidden && (a.dataset.tab || a.getAttribute('href')) === selectedTab;
     a.classList.toggle('active', current);
     if (current) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  if (window.lucide) lucide.createIcons();
-}
-/* ---- 未読メッセージ（下のタブ「メッセージ」のバッジ） ----
-   どの画面からでも新着に気づけるよう、未読の合計だけを軽い API で確かめる。
-   トレード・メッセージ画面を開いている間は trade.js が setTradeUnread で直接更新する。 */
-let tradeUnreadTimer = null;
-let tradeUnreadAt = 0;
-function setTradeUnread(count) {
-  const tab = document.querySelector('.tabbar a[data-tab="messages"]');
-  if (!tab) return;
-  let badge = tab.querySelector('.tab-badge');
-  if (!count) { badge?.remove(); tab.setAttribute('aria-label', 'メッセージ'); return; }
-  if (!badge) {
-    badge = document.createElement('span');
-    badge.className = 'tab-badge';
-    badge.setAttribute('aria-hidden', 'true');
-    tab.append(badge);
-  }
-  badge.textContent = count > 99 ? '99+' : String(count);
-  tab.setAttribute('aria-label', `メッセージ、未読${count}件`);
-}
-/* ============ メッセージの鍵 ============
-   鍵（ECDH P-256）は利用者ごとにサーバーが作り、サーバーの秘密で暗号化して保管している。
-   ログインした本人にだけ秘密鍵が渡る（action=chat_private）ので、どの端末でもログインすれば
-   同じ鍵で過去の会話まで読める。端末では取り出せない CryptoKey にしてメモリにだけ持つ。
-   以前の作りで端末に残した鍵（IndexedDB 'sakura-trade-keys'）があれば、古い会話を読むためにだけ使う。 */
-const CHAT_KEY_DB = 'sakura-trade-keys';
-function chatKeyStore(mode, fn) {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') { reject(new Error('no_idb')); return; }
-    const open = indexedDB.open(CHAT_KEY_DB, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('k');
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const tx = open.result.transaction('k', mode);
-      const request = fn(tx.objectStore('k'));
-      tx.oncomplete = () => { open.result.close(); resolve(request?.result); };
-      tx.onerror = tx.onabort = () => { open.result.close(); reject(tx.error); };
-    };
-  });
-}
-const chatB64u = bytes => b64e(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const chatBytes = text => b64d(text.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((text.length + 3) % 4));
-const CHAT_CURVE = { name: 'ECDH', namedCurve: 'P-256' };
-async function previousChatKeys(uid) {
-  try {
-    const [cur, old] = await Promise.all([chatKeyStore('readonly', store => store.get('me:' + uid)), chatKeyStore('readonly', store => store.get('old:' + uid))]);
-    return [...(Array.isArray(old) ? old : []), ...(cur ? [cur] : [])].filter(item => item?.priv && item?.pub);
-  } catch { return []; }
-}
-async function resolveChatKey(uid) {
-  if (state.user?.id !== uid) throw new Error('chat_account_changed');
-  const { pub, pkcs8, user_id } = await api('api/trade.php?action=chat_private', { cache: 'no-store' });
-  if (Number(user_id) !== Number(uid) || state.user?.id !== uid) throw new Error('chat_account_changed');
-  const raw = chatBytes(pkcs8);
-  try {
-    const priv = await crypto.subtle.importKey('pkcs8', raw, CHAT_CURVE, false, ['deriveBits']);
-    const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
-    const enc = new TextEncoder();
-    const draftKey = await crypto.subtle.deriveKey({
-      name: 'HKDF', hash: 'SHA-256', salt: enc.encode('sakura-draft:' + uid), info: enc.encode('local-draft-v2'),
-    }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-    const keys = new Map((await previousChatKeys(uid)).map(item => [item.pub, item.priv]));
-    keys.set(pub, priv);
-    return { priv, pub, draftKey, account: true, keys };
-  } finally { raw.fill(0); }
-}
-let chatKeyQueue = Promise.resolve();
-let chatKeyCache = null;
-/**
- * 自分の鍵 { priv, pub, keys } を用意する。server は API が返した my_key（{ pub }）。
- * 手元の鍵と同じならそのまま使い、undefined のときはサーバーから取り直す。
- */
-function ensureChatKey(server) {
-  if (!window.crypto?.subtle || !state.user) return Promise.reject(new Error('chat_unavailable'));
-  const uid = state.user.id;
-  const cached = chatKeyCache?.uid === uid ? chatKeyCache.key : null;
-  if (cached && server !== undefined && (!server || server.pub === cached.pub)) return Promise.resolve(cached);
-  const run = chatKeyQueue.then(() => resolveChatKey(uid)).then(key => {
-    if (state.user?.id !== uid) throw new Error('chat_account_changed');
-    chatKeyCache = { uid, key };
-    return key;
-  });
-  chatKeyQueue = run.catch(() => {});
-  return run;
+  photoIcons.refresh();
 }
 /** 確認の間隔。省データ設定や遅い回線では倍にして、会場などの混んだ回線を圧迫しない */
 function pollDelay(ms) {
@@ -1078,84 +1018,6 @@ function pollDelay(ms) {
   const slow = connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '');
   return slow ? ms * 2 : ms;
 }
-async function refreshTradeUnread(force = false) {
-  clearTimeout(tradeUnreadTimer);
-  if (!state.user || typeof photosOffline !== 'undefined' && photosOffline) return;
-  // トレード・メッセージ画面は自分でメッセージを確かめるので、そこでは二重に問い合わせない
-  const onTrade = /\/(?:trade|messages)(?:\.html)?$/.test(location.pathname);
-  const due = force || (!onTrade && Date.now() - tradeUnreadAt > 110000);
-  if (due && !document.hidden && navigator.onLine !== false) {
-    tradeUnreadAt = Date.now();
-    try {
-      const { unread } = await api('api/trade.php?action=unread', { cache: 'no-store' });
-      setTradeUnread(unread || 0);
-      syncPush().catch(() => {});
-    } catch {}
-  }
-  // 画面を開いている間だけ、1分ごとに確かめる（裏にある間は止める）
-  tradeUnreadTimer = setTimeout(refreshTradeUnread, pollDelay(120000));
-}
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTradeUnread(); });
-
-/* ---- メッセージの通知（Web Push） ----
-   通知に載るのは「〇〇さんからメッセージ」だけで、本文は載せない。
-   iPhone / iPad はホーム画面に追加した櫻フォトでだけ通知を受け取れる（iOS 16.4 以降）。 */
-const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const pushNeedsInstall = () => /iP(hone|ad|od)/.test(navigator.userAgent)
-  && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
-const pushKeyBytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-async function pushSubscription() {
-  if (!pushSupported()) return null;
-  const registration = await navigator.serviceWorker.getRegistration('./').catch(() => null);
-  return registration ? registration.pushManager.getSubscription().catch(() => null) : null;
-}
-/** 'on' / 'off' / 'denied'（ブラウザで拒否済み）/ 'install'（ホーム画面への追加が必要）/ 'unsupported' */
-async function pushState() {
-  if (pushNeedsInstall()) return 'install';
-  if (!pushSupported()) return 'unsupported';
-  if (Notification.permission === 'denied') return 'denied';
-  return Notification.permission === 'granted' && await pushSubscription() ? 'on' : 'off';
-}
-async function enablePush() {
-  if (pushNeedsInstall()) throw Object.assign(new Error('push_install'), { code: 'push_install' });
-  if (!pushSupported()) throw Object.assign(new Error('push_unsupported'), { code: 'push_unsupported' });
-  // 許可の確認は、押した操作の直後に出す必要がある（Safari）ので、通信より先に呼ぶ
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') throw Object.assign(new Error('push_denied'), { code: 'push_denied' });
-  await navigator.serviceWorker.register('offline-worker.js', { scope: './' });
-  const registration = await navigator.serviceWorker.ready;
-  const { public_key: publicKey } = await api('api/trade.php?action=push_key');
-  let subscription = await registration.pushManager.getSubscription();
-  // サーバーの鍵が替わっていたら登録し直す
-  if (subscription && chatB64u(new Uint8Array(subscription.options.applicationServerKey)) !== publicKey) {
-    await subscription.unsubscribe().catch(() => {});
-    subscription = null;
-  }
-  subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes(publicKey) });
-  await post('api/trade.php', { action: 'push_subscribe', ...subscription.toJSON() });
-  pushSynced = true;
-}
-async function disablePush() {
-  const subscription = await pushSubscription();
-  if (!subscription) return;
-  await post('api/trade.php', { action: 'push_unsubscribe', endpoint: subscription.endpoint }).catch(() => {});
-  await subscription.unsubscribe().catch(() => {});
-}
-/** 通知をオンにしている端末は、開くたびに1回だけ登録を送り直す（別の人がログインし直した・サーバー側で消えた場合の回復） */
-let pushSynced = false;
-async function syncPush() {
-  if (pushSynced || !pushSupported() || Notification.permission !== 'granted') return;
-  pushSynced = true;
-  const subscription = await pushSubscription();
-  if (subscription) await post('api/trade.php', { action: 'push_subscribe', ...subscription.toJSON() }).catch(() => {});
-}
-function pushErrorText(err) {
-  return err?.code === 'push_install' ? 'iPhone・iPad では、Safari の共有メニューから「ホーム画面に追加」した櫻フォトで通知をオンにできます。'
-    : err?.code === 'push_denied' ? '通知が許可されていません。端末やブラウザの設定で、このサイトの通知を許可してください。'
-    : err?.code === 'push_unsupported' ? 'このブラウザは通知に対応していません。'
-    : friendlyError(err);
-}
-
 async function doLogout() {
   try {
     if (state.user) {
@@ -1164,15 +1026,10 @@ async function doLogout() {
     }
   } catch {}
   if (state.user) {
-    // ログアウトした端末には、その人の通知を届けない
-    await disablePush().catch(() => {});
     for (const key of addDraftKeys(state.user.id)) await idbDelete(key).catch(() => {});
     await idbDelete('trade-cache:' + state.user.id).catch(() => {});
     await idbDelete('pose-add-draft:' + state.user.id).catch(() => {});
     if (typeof discardOfflineCollection === 'function') await discardOfflineCollection(state.user.id);
-    // 会話の鍵はログアウトしても端末に残す（利用者ごとに分けて保存している）。
-    // 消すと、ほかに鍵を持つ端末が無い人は過去の会話を読めなくなるため。
-    chatKeyCache = null;
   }
   try { localStorage.removeItem('pv_signed_in'); } catch {}
   if (state.accountMode) {

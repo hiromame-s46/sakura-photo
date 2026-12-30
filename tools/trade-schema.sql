@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS trade_listings (
     token CHAR(32) NOT NULL UNIQUE,
     revision INTEGER NOT NULL,
     live_date CHAR(10),
-    payload TEXT NOT NULL,
+    payload MEDIUMTEXT NOT NULL,
     updated_at BIGINT NOT NULL
 );
 
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS trade_exchanges (
     partner_id BIGINT,
     listing_token CHAR(32) NOT NULL,
     listing_revision INTEGER NOT NULL,
-    payload TEXT NOT NULL,
+    payload MEDIUMTEXT NOT NULL,
     expires_at BIGINT NOT NULL,
     completed_at BIGINT,
     partner_name VARCHAR(80),
@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS trade_exchanges (
     join_tries INTEGER NOT NULL DEFAULT 0
 );
 
--- Completed exchanges only; one rating per participant per exchange. Thank-you text is sent via private chat.
+-- Completed exchanges only; one rating per participant per exchange.
 CREATE TABLE IF NOT EXISTS trade_reviews (
     exchange_token CHAR(32) NOT NULL,
     reviewer_id BIGINT NOT NULL,
@@ -96,22 +96,37 @@ CREATE TABLE IF NOT EXISTS trade_plans (
     meet_time CHAR(5),
     place VARCHAR(120) NOT NULL DEFAULT '',
     note VARCHAR(220) NOT NULL DEFAULT '',
-    give TEXT NOT NULL,
-    want TEXT NOT NULL,
+    give MEDIUMTEXT NOT NULL,
+    want MEDIUMTEXT NOT NULL,
     status VARCHAR(10) NOT NULL DEFAULT 'planned',
+    reflect_listing INTEGER,
+    peer_reflect_listing INTEGER,
     exchange_token CHAR(32),
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL
 );
--- 郵送の進み具合・画像の受け渡し・共有の交換予定（メッセージの相手とふたりで持つ予定）の列は、
+-- 郵送の進み具合・画像の受け渡し・旧版の共有の交換予定の列は、
 -- api/trade-plans.php の ensure_trade_plans_table が初回に ALTER TABLE で足す
 --   shipped_at / received_at / tracking / share_images
 --   thread_id（共有の予定の会話）/ revision / edited_by / owner_confirmed / peer_confirmed（受け渡し完了を押した revision）
 --   peer_share_images / peer_shipped_at / peer_received_at / peer_tracking（相手側）/ owner_hidden / peer_hidden
 
--- 以下のメッセージ関連テーブルは、初回利用時に API が自動作成する（MySQL / SQLite 両対応の定義は各ファイル参照）
---   trade_chat             … QR交換のメッセージ（api/trade-chat.php）
---   trade_chat_keys        … メッセージ用の利用者ごとの鍵（公開鍵と、サーバーの秘密で暗号化した秘密鍵）（api/trade-threads.php）
---   trade_threads          … 募集への相談（募集 × 相談者で1本。blocked_by で停止）（api/trade-threads.php）
---   trade_thread_messages  … 相談メッセージの暗号文（api/trade-threads.php）
---   trade_chat_reports     … メッセージ相手の通報（api/trade-chat-report.php）
+-- 公開コメント。旧チャットの内容は移行しない。
+CREATE TABLE IF NOT EXISTS trade_public_comments (
+    listing_token CHAR(32) NOT NULL,
+    id CHAR(24) NOT NULL,
+    user_id BIGINT NOT NULL,
+    author VARCHAR(32) NOT NULL,
+    body TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (listing_token, created_at, id),
+    UNIQUE (id),
+    FOREIGN KEY (listing_token) REFERENCES trade_listings(token) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+-- 削除された親の本文や投稿者は残さない。同じ募集かどうかは投稿時に確認する。
+CREATE TABLE IF NOT EXISTS trade_comment_replies (
+    comment_id CHAR(24) NOT NULL PRIMARY KEY,
+    parent_id CHAR(24) NOT NULL,
+    FOREIGN KEY (comment_id) REFERENCES trade_public_comments(id) ON DELETE CASCADE
+);

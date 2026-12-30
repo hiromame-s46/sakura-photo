@@ -5,7 +5,7 @@ const TRADE_REVIEW_WINDOW = 30 * 86400;
 const TRADE_REVIEW_BLIND_WINDOW = 7 * 86400;
 const TRADE_REVIEW_DAILY_LIMIT = 10;
 
-/** Ratings are public aggregates; thank-you text is sent through the existing private chat instead. */
+/** Ratings are published only as aggregates. */
 function ensure_trade_reviews_table(PDO $pdo): void {
     static $done = false;
     if ($done) return;

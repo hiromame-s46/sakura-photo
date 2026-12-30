@@ -15,6 +15,8 @@ function settle_trade(PDO $pdo, int $uid, array $body, string $token, int $revis
     if (!$selections['give'] && !$selections['want']) json_out(['error' => 'trade_items_required'], 400);
     $hash = hash('sha256', json_encode(['settle', $token, $revision, $selections], JSON_THROW_ON_ERROR));
 
+    require_once __DIR__ . '/trade-plans.php';
+    ensure_trade_plans_table($pdo);
     $pdo->beginTransaction();
     lock_collection($pdo, $uid);
     $receipt = collection_receipt($pdo, $uid, $key);
@@ -33,12 +35,14 @@ function settle_trade(PDO $pdo, int $uid, array $body, string $token, int $revis
     }
 
     $payload = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    $committed = plans_commitments_map($pdo, [$uid])[$uid] ?? [];
+    check_reserved_stock($pdo, $uid, $selections['give']);
     foreach ($selections as $side => $cards) {
         $spent = array_column($cards, 'quantity', 'catalog_id');
         foreach ($payload[$side] as &$card) {
             $id = $card['catalog_id'];
             $card['quantity'] -= $spent[$id] ?? 0;
-            if ($card['quantity'] < 0) {
+            if (isset($spent[$id]) && $card['quantity'] < (int)($committed[$side][$id] ?? 0)) {
                 $pdo->rollBack();
                 json_out(['error' => 'trade_settlement_quantity'], 409);
             }
@@ -63,8 +67,8 @@ function settle_trade(PDO $pdo, int $uid, array $body, string $token, int $revis
     }
     $remainingIds = array_column($payload['give'], 'catalog_id');
     $prune = 'DELETE FROM trade_listing_images WHERE listing_token = ?';
-    if ($remainingIds) $prune .= ' AND catalog_id NOT IN (' . implode(', ', array_fill(0, count($remainingIds), '?')) . ')';
-    $pdo->prepare($prune)->execute([$token, ...$remainingIds]);
+    if ($remainingIds) $prune .= ' AND catalog_id NOT IN (' . implode(', ', array_map('intval', $remainingIds)) . ')';
+    $pdo->prepare($prune)->execute([$token]);
     $count = count($selections['give']) + count($selections['want']);
     $pdo->prepare('INSERT INTO holdings_receipts (user_id, operation_id, payload_hash, item_count) VALUES (?, ?, ?, ?)')
         ->execute([$uid, $key, $hash, $count]);

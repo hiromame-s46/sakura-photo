@@ -7,12 +7,13 @@
 <script>
   const entry = new URL(location.href);
   entry.pathname = entry.pathname.replace(/[^/]+\/?$/, '');
-  entry.searchParams.set('view', 'messages');
+  entry.search = '?view=trade';
+  entry.hash = '';
   location.replace(entry);
 </script>
 </head>
 <body>
 <p>櫻フォトを開いています。</p>
-<a href="./?view=messages">櫻フォトを開く</a>
+<a href="./?view=trade">櫻フォトを開く</a>
 </body>
 </html>
